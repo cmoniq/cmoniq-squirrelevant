@@ -94,6 +94,9 @@ function buildMachine(withConsumers = true): Machine {
 function environmentOf(machine: Machine): Record<string, string> {
   return {
     SQUIRRELEVANT_HOME: machine.root,
+    // The registry of the tools belongs to the machine, not to the root of the gateway: it is
+    // resolved by cmoniq-config, so the test names the registry of its own machine explicitly.
+    CMONIQ_TOOLS_FILE: machine.registry,
     // The machine of the developer may carry an address of its own; the machine of the test
     // carries none, so that the test reads the address of the consumer and nothing else.
     ANTHROPIC_BASE_URL: "",

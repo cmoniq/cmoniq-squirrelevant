@@ -8,6 +8,7 @@
  * registry and its reader and writer live in `@cmoniq/cmoniq-config`.
  */
 import {
+  cmoniqToolsPath,
   readCmoniqToolEntry as sharedReadCmoniqToolEntry,
   readCmoniqToolsRegistry as sharedReadCmoniqToolsRegistry,
   removeCmoniqToolEntry as sharedRemoveCmoniqToolEntry,
@@ -16,7 +17,6 @@ import {
   type CmoniqToolEntry,
   type CmoniqToolsRegistry,
 } from "@cmoniq/cmoniq-config"
-import { toolsRegistryPath } from "../paths.js"
 
 /** The name of the gateway in the registry of the tools of the machine. */
 export const TOOL_NAME = "squirrelevant"
@@ -24,10 +24,13 @@ export const TOOL_NAME = "squirrelevant"
 /** The registry of the tools of the machine: the version and the entry of every tool. */
 export type ToolsRegistry = CmoniqToolsRegistry
 
-/** The file of the registry of the tools of the machine. */
+/**
+ * The file of the registry of the tools of the machine, as cmoniq-config resolves it for every
+ * tool: `$CMONIQ_TOOLS_FILE`, else `cmoniq/cmoniq-tools.json` under the config root of the user.
+ * `SQUIRRELEVANT_HOME` does not move it - the registry belongs to the machine, not to the gateway.
+ */
 export function registryPath(env: NodeJS.ProcessEnv = process.env): string {
-  const explicit = env["CMONIQ_TOOLS_FILE"]?.trim()
-  return explicit !== undefined && explicit.length > 0 ? explicit : toolsRegistryPath()
+  return cmoniqToolsPath(env)
 }
 
 /** Reads the registry of the tools of the machine. */
