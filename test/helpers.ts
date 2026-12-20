@@ -189,16 +189,19 @@ const cliEntry = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli
  * The process is the real one: the test speaks to the built command line as a developer
  * does. The environment of the run carries what the test names, so that a test of the
  * lifecycle of the gateway works on a machine of its own and never on the machine of the
- * developer.
+ * developer. The working directory is the one of the caller unless the test names another
+ * one, the way an installed tool is called from wherever the caller stands.
  */
 export async function runCli(
   args: readonly string[],
   env: Readonly<Record<string, string>> = {},
+  cwd?: string,
 ): Promise<{ code: number; stdout: string; stderr: string }> {
   const child = spawn(process.execPath, [cliEntry, ...args], {
     stdio: ["ignore", "pipe", "pipe"],
     // The archive of a run of the command line belongs to the test, not to the machine.
     env: { ...process.env, CMON_LOG_DIR: join(scratch, "logs"), ...env },
+    cwd,
   })
   let stdout = ""
   let stderr = ""
