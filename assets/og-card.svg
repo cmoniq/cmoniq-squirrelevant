@@ -105,6 +105,6 @@
   </g>
 
   <line x1="96" y1="504" x2="1176" y2="504" stroke="#B7AFA0" stroke-opacity="0.32" stroke-width="2" stroke-dasharray="6 8" />
-  <text x="96" y="550" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="700" fill="#B7AFA0">cmoniq-squirrelevant</text>
+  <text x="96" y="550" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="700" fill="#B7AFA0">@cmoniq/cmoniq-squirrelevant</text>
   <text x="1176" y="550" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600" fill="#B7AFA0">github.com/cmoniq/cmoniq-squirrelevant</text>
 </svg>

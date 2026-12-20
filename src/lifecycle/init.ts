@@ -34,7 +34,7 @@ import {
 export const DEFAULT_PORT = 8792
 
 /** The package of the gateway, as the registry of the tools of the machine names it. */
-const PACKAGE = "cmoniq-squirrelevant"
+const PACKAGE = "@cmoniq/cmoniq-squirrelevant"
 
 /** What the installation was asked to do. */
 export interface InitOptions {

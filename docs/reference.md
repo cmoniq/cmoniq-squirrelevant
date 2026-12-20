@@ -8,7 +8,7 @@
 
 # squirrelevant Technical Reference
 
-Authoritative specification of `cmoniq-squirrelevant` — HTTP routes, CLI commands, JSON configuration, cache-aware epoch economics, standalone pruning rules, recall store, structured logging, systemd service, and TypeScript exports.
+Authoritative specification of `@cmoniq/cmoniq-squirrelevant` — HTTP routes, CLI commands, JSON configuration, cache-aware epoch economics, standalone pruning rules, recall store, structured logging, systemd service, and TypeScript exports.
 
 <!-- generated: public-kit.reference-jump -->
 > **Jump to:** [HTTP Routes](#http-routes) · [Command-Line Interface](#command-line-interface) · [Configuration File](#configuration-file) · [Cache-Aware Epoch Knobs (cache)](#cache-aware-epoch-knobs-cache) · [Standalone Pruning Rules (standalone)](#standalone-pruning-rules-standalone) · [Recall Store](#recall-store) · [Structured Logging](#structured-logging) · [Systemd User Service](#systemd-user-service) · [Build & Test (From Source)](#build--test-from-source) · [TypeScript Library Surface](#typescript-library-surface)
@@ -180,7 +180,7 @@ Every pruned block is written to `storePath` under its recall ID and can be retr
 
 ## Structured Logging
 
-squirrelevant logs through `cmoniq-logging`. Console output prints warnings and errors only, while each run archives every structured entry to:
+squirrelevant logs through `@cmoniq/cmoniq-logging`. Console output prints warnings and errors only, while each run archives every structured entry to:
 
 ```text
 ~/.local/state/cmon-logging/squirrelevant/<stamp>_squirrelevant.log
@@ -224,7 +224,7 @@ npm test
 ## TypeScript Library Surface
 
 <details>
-<summary><strong>Exported symbols from <code>cmoniq-squirrelevant</code></strong> (click to expand)</summary>
+<summary><strong>Exported symbols from <code>@cmoniq/cmoniq-squirrelevant</code></strong> (click to expand)</summary>
 
 - **Context & marks:** `applyContextControl`, `MARK_PREFIX`, `parseContextMark`, `resolveContextMarks`, `AREA_RULES`, `SECTION_RULES`, `areaRuleOf`, `sectionRuleOf`, `holdsCondition`, `cutContext`, `areaNote`, `sectionNote`
 - **Cache epochs & config:** `DEFAULT_CACHE_KNOBS`, `readCacheConfig`, `resolveCacheKnobs`, `CacheEpochs`, `controlCall`

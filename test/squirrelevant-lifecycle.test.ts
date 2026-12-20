@@ -57,7 +57,7 @@ const REGISTRY_BEFORE = [
   '  "version": 1,',
   '  "tools": {',
   '    "other": {',
-  '      "package": "cmoniq-other"',
+  '      "package": "@cmoniq/cmoniq-other"',
   "    }",
   "  }",
   "}",
@@ -167,10 +167,10 @@ test("TST-SRT-013: the installation chains the upstream that was there before an
     throw new Error(`the backup of the upstream does not hold the address as it was: ${JSON.stringify(backup)}`)
   }
   const registry = readJson(machine.registry)
-  if (valueAt(registry, ["tools", "squirrelevant", "package"]) !== "cmoniq-squirrelevant") {
+  if (valueAt(registry, ["tools", "squirrelevant", "package"]) !== "@cmoniq/cmoniq-squirrelevant") {
     throw new Error(`the registry of the tools of the machine holds no entry of the gateway: ${JSON.stringify(registry)}`)
   }
-  if (valueAt(registry, ["tools", "other", "package"]) !== "cmoniq-other") {
+  if (valueAt(registry, ["tools", "other", "package"]) !== "@cmoniq/cmoniq-other") {
     throw new Error(`the installation changed another tool of the registry: ${JSON.stringify(registry)}`)
   }
 })
@@ -225,7 +225,7 @@ test("TST-SRT-014: the removal puts the settings of the consumers back as they w
   if ("squirrelevant" in (registry["tools"] as Record<string, unknown>)) {
     throw new Error(`the removal left the entry of the gateway in the registry: ${JSON.stringify(registry)}`)
   }
-  if (valueAt(registry, ["tools", "other", "package"]) !== "cmoniq-other") {
+  if (valueAt(registry, ["tools", "other", "package"]) !== "@cmoniq/cmoniq-other") {
     throw new Error(`the removal changed another tool of the registry: ${JSON.stringify(registry)}`)
   }
   if (!existsSync(machine.config)) {

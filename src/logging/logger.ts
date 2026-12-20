@@ -1,4 +1,4 @@
-import { createLogger, type Logger, type LoggerOptions } from "cmoniq-logging"
+import { createLogger, type Logger, type LoggerOptions } from "@cmoniq/cmoniq-logging"
 
 /** The name of the program in the family of the logs. */
 const PROGRAM_NAME = "squirrelevant"

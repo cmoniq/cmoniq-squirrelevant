@@ -1,4 +1,4 @@
-# squirrelevant (cmoniq-squirrelevant)
+# squirrelevant (@cmoniq/cmoniq-squirrelevant)
 
 > Long agent sessions stay lean and cache-friendly — and nothing that is cut is ever lost.
 

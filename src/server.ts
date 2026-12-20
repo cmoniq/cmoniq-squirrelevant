@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net"
 import { Readable, Transform } from "node:stream"
 import type { ReadableStream as NodeReadableStream } from "node:stream/web"
-import { withRequestContext, type OutcomeLine } from "cmoniq-logging"
+import { withRequestContext, type OutcomeLine } from "@cmoniq/cmoniq-logging"
 import { resolveCacheKnobs } from "./cache-config.js"
 import { resolveProtocolRoute, type SquirrelevantConfig } from "./config.js"
 import { controlCall } from "./controlled-call.js"

@@ -5,7 +5,7 @@
  * touches only its own entry and leaves every other tool of the registry as it is. A
  * registry that is not readable JSON is an error and not an empty registry: a tool that
  * registers itself must not replace a file it does not understand. The format of the
- * registry and its reader and writer live in `cmoniq-config`.
+ * registry and its reader and writer live in `@cmoniq/cmoniq-config`.
  */
 import {
   readCmoniqToolEntry as sharedReadCmoniqToolEntry,
@@ -15,7 +15,7 @@ import {
   writeCmoniqToolsRegistry as sharedWriteCmoniqToolsRegistry,
   type CmoniqToolEntry,
   type CmoniqToolsRegistry,
-} from "cmoniq-config"
+} from "@cmoniq/cmoniq-config"
 import { toolsRegistryPath } from "../paths.js"
 
 /** The name of the gateway in the registry of the tools of the machine. */

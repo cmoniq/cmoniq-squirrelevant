@@ -34,7 +34,7 @@ Requires **Node.js >= 20**.
 
 ```bash
 # 1. Install the CLI
-npm install -g cmoniq-squirrelevant
+npm install -g @cmoniq/cmoniq-squirrelevant
 
 # 2. Write config, save a reversible upstream backup, and chain detected IDEs
 squirrelevant init --yes
@@ -71,7 +71,7 @@ squirrelevant doctor --json
 > Prefer letting your coding agent handle setup? Paste this prompt verbatim — every command returns deterministic `--json` output on `stdout`:
 
 ```text
-Install and initialize cmoniq-squirrelevant.
+Install and initialize @cmoniq/cmoniq-squirrelevant.
 Run `squirrelevant init --yes --json`, then `squirrelevant check --json`, start `squirrelevant serve` in the background, and run `squirrelevant doctor --json`.
 Report any failing doctor check with its exact remediation command, and confirm the loopback port and chained upstream URLs.
 ```

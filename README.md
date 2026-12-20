@@ -24,12 +24,12 @@
 
 ---
 
-**squirrelevant** (`cmoniq-squirrelevant`) sits on `127.0.0.1` between your AI coding agent and your model providers. It cuts stale context — superseded file reads, aged bulky tool outputs and marked context sections — only when the cut pays off against the provider's prompt cache, and keeps every cut locally under a recall ID.
+**squirrelevant** (`@cmoniq/cmoniq-squirrelevant`) sits on `127.0.0.1` between your AI coding agent and your model providers. It cuts stale context — superseded file reads, aged bulky tool outputs and marked context sections — only when the cut pays off against the provider's prompt cache, and keeps every cut locally under a recall ID.
 
 <!-- generated: public-kit.readme-glance -->
 - **Why** — Waits for the cache to pay off · Nothing is ever lost · Reversible setup · Live, fail-safe config → [more](#why-squirrelevant)
 - **Better with** — <img src="./assets/companions/rizzstructions.svg" alt="" width="20" height="20" align="absmiddle" /> rizzstructions · <img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" /> rattorney → [gains](#better-with-cmoniq)
-- **Start** — `npm install -g cmoniq-squirrelevant` then `squirrelevant init --yes` → [Get Started](#get-started)
+- **Start** — `npm install -g @cmoniq/cmoniq-squirrelevant` then `squirrelevant init --yes` → [Get Started](#get-started)
 - **Surface** — `POST /v1/chat/completions` · `POST /v1/messages` · `GET /recall/<id>` → [Gateway Surface](#gateway-surface)
 <!-- /generated -->
 
@@ -68,7 +68,7 @@ squirrelevant runs on its own. Each tool below adds a gain when it runs next to 
 rizzstructions marks every prompt it injects with its origin. When the same skill, reminder, handbook, manual, domain or instruction is injected again, squirrelevant cuts the older copy, so a long session carries each instruction once instead of once per injection. The cut copy stays recallable like every other cut.
 
 ```bash
-npm install -g cmoniq-rizzstructions
+npm install -g @cmoniq/cmoniq-rizzstructions
 rizzstructions init --ide auto
 ```
 
@@ -82,7 +82,7 @@ rizzstructions init --ide auto
 Every rattorney task command (create, show, edit, update) prints the task as a marked section. When the agent reads the same task again, squirrelevant cuts the earlier view, so the context holds the current state of each task and not its whole reading history.
 
 ```bash
-npm install -g cmoniq-rattorney
+npm install -g @cmoniq/cmoniq-rattorney
 ```
 
 → [github.com/cmoniq/cmoniq-rattorney](https://github.com/cmoniq/cmoniq-rattorney)
@@ -97,7 +97,7 @@ npm install -g cmoniq-rattorney
 Requires **Node.js >= 20**. Runs 100% locally on loopback — no Docker, database or cloud account required.
 
 ```bash
-npm install -g cmoniq-squirrelevant   # 1. Install the CLI
+npm install -g @cmoniq/cmoniq-squirrelevant   # 1. Install the CLI
 squirrelevant init --yes                      # 2. Chain IDE upstreams and turn cuts on (backup saved)
 squirrelevant serve &                         # 3. Start the loopback proxy on 127.0.0.1:8792
 squirrelevant doctor --json                   # 4. Verify routing, self-loop guard, recall store and live proxy
@@ -144,6 +144,6 @@ squirrelevant exposes three loopback routes and refuses everything else (as well
 <p align="center">
   <img src="./assets/cmoniq-wordmark.svg" alt="Cmoniq" height="24" />
   <br />
-  <sub>Part of the <strong>Cmoniq</strong> modular AI-engineering toolset &middot; <code>cmoniq-squirrelevant</code></sub>
+  <sub>Part of the <strong>Cmoniq</strong> modular AI-engineering toolset &middot; <code>@cmoniq/cmoniq-squirrelevant</code></sub>
 </p>
 <!-- /generated -->

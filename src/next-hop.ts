@@ -1,5 +1,5 @@
 import { Agent, fetch as undiciFetch } from "undici"
-import { outgoingHeaders } from "cmoniq-logging"
+import { outgoingHeaders } from "@cmoniq/cmoniq-logging"
 import { getLogger } from "./logging/logger.js"
 
 /**
