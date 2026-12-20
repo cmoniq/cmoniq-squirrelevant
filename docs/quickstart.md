@@ -30,7 +30,7 @@ Long coding-agent sessions re-send the same source files and bulky terminal logs
 
 ## 5-Minute Install
 
-Requires **Node.js >= 20**.
+Requires **Node.js >= 22.19**.
 
 ```bash
 # 1. Install the CLI

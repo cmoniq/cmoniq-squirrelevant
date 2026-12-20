@@ -210,7 +210,7 @@ scripts/install_systemd_unit.sh [--config <path>] [--unit <name>] [--entry <path
 
 ## Build & Test (From Source)
 
-Requires **Node.js >= 20**.
+Requires **Node.js >= 22.19**.
 
 ```bash
 npm install

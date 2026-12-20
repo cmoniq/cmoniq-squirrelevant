@@ -94,7 +94,7 @@ npm install -g @cmoniq/cmoniq-rattorney
 
 ## Get Started
 
-Requires **Node.js >= 20**. Runs 100% locally on loopback — no Docker, database or cloud account required.
+Requires **Node.js >= 22.19**. Runs 100% locally on loopback — no Docker, database or cloud account required.
 
 ```bash
 npm install -g @cmoniq/cmoniq-squirrelevant   # 1. Install the CLI
