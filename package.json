@@ -1,6 +1,6 @@
 {
   "name": "@cmoniq/cmoniq-squirrelevant",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Cache-aware context pruning proxy",
   "license": "FSL-1.1-ALv2",
   "repository": {
@@ -44,8 +44,8 @@
     "typescript": "^5.7.0"
   },
   "dependencies": {
-    "@cmoniq/cmoniq-config": "^0.1.0",
-    "@cmoniq/cmoniq-logging": "^0.2.0",
+    "@cmoniq/cmoniq-config": "^0.2.0",
+    "@cmoniq/cmoniq-logging": "^0.3.0",
     "undici": "^8.14.1"
   }
 }
