@@ -1,0 +1,35 @@
+{
+  "port": 8792,
+  "switch": false,
+  "nextHops": {
+    "/v1/chat/completions": "http://127.0.0.1:8791",
+    "/v1/messages": "https://api.anthropic.com"
+  },
+  "timeoutSeconds": 120,
+  "upstreams": {
+    "openrouter": "https://openrouter.ai/api",
+    "ollama": "http://127.0.0.1:11434"
+  },
+  "cache": {
+    "cachePolicy": "immediate",
+    "cacheTtlSeconds": 300,
+    "cacheWriteMultiplier": 1.25,
+    "cacheReadMultiplier": 0.1,
+    "expectedHorizonCalls": 10,
+    "minFlushBytes": 4096,
+    "maxDeferredBytes": 262144,
+    "maxHoldCalls": 8,
+    "compactionDropRatio": 0.3,
+    "routes": {}
+  },
+  "standalone": {
+    "duplicateFileReads": {
+      "enabled": false
+    },
+    "bulkyToolOutputs": {
+      "enabled": false,
+      "minBytes": 2048,
+      "minAgeTurns": 3
+    }
+  }
+}

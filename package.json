@@ -1,0 +1,51 @@
+{
+  "name": "cmoniq-squirrelevant",
+  "version": "0.1.0",
+  "description": "Cache-aware context pruning proxy",
+  "license": "FSL-1.1-ALv2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cmoniq/cmoniq-squirrelevant.git"
+  },
+  "homepage": "https://github.com/cmoniq/cmoniq-squirrelevant#readme",
+  "bugs": {
+    "url": "https://github.com/cmoniq/cmoniq-squirrelevant/issues"
+  },
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "bin": {
+    "squirrelevant": "./dist/src/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "files": [
+    "dist/src",
+    "README.md",
+    "llms.txt",
+    "docs",
+    "assets"
+  ],
+  "scripts": {
+    "build": "tsc && chmod +x dist/src/cli.js",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && if [ -f ../lib/run_tests.mjs ]; then node ../lib/run_tests.mjs dist/test/*.test.js; else node --test --test-concurrency=4 dist/test/*.test.js; fi",
+    "clean": "rm -rf dist"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  },
+  "dependencies": {
+    "cmoniq-config": "^0.1.0",
+    "cmoniq-logging": "^0.2.0",
+    "undici": "^8.14.1"
+  }
+}

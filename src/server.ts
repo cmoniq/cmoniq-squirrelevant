@@ -1,0 +1,331 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
+import type { AddressInfo } from "node:net"
+import { Readable, Transform } from "node:stream"
+import type { ReadableStream as NodeReadableStream } from "node:stream/web"
+import { withRequestContext, type OutcomeLine } from "cmoniq-logging"
+import { resolveCacheKnobs } from "./cache-config.js"
+import { resolveProtocolRoute, type SquirrelevantConfig } from "./config.js"
+import { controlCall } from "./controlled-call.js"
+import { CacheEpochs } from "./epoch.js"
+import { getLogger } from "./logging/logger.js"
+import { reportRefusal, reportWarning } from "./logging/output.js"
+import { answerHeaders, callNextHop } from "./next-hop.js"
+import { RecallStore } from "./recall-store.js"
+import { headerSessionOf, resolveSessionKey } from "./session-key.js"
+import { createUsageTap, EMPTY_TOKEN_USAGE, type TokenUsage } from "./usage-tap.js"
+import {
+  bodyRefusal,
+  methodRefusal,
+  missingRecallRouteRefusal,
+  nextHopRefusal,
+  recallMethodRefusal,
+  routeRefusal,
+  unknownRecallRouteRefusal,
+} from "./refusals.js"
+
+/** The size of a model call that the gateway accepts. */
+export const MAX_BODY_BYTES = 16 * 1024 * 1024
+
+/** The fields of the outcome line of every model call; the library adds `duration_ms`. */
+export const CALL_FIELDS = [
+  "path",
+  "next_hop",
+  "switched",
+  "session",
+  "bytes_in",
+  "bytes_out",
+  "cuts",
+  "cuts_deferred",
+  "epoch_flushed",
+  "tokens_in",
+  "tokens_out",
+  "cache_read_tokens",
+  "cache_write_tokens",
+  "status",
+] as const
+
+/** The path of the route that gives back what the control cut. */
+export const RECALL_PATH = "/recall"
+
+export interface ServerDependencies {
+  /** The configuration as it is now; the switch of the developer is read from here. */
+  config: () => SquirrelevantConfig
+  /** The call the gateway uses; the tests give one of their own. */
+  fetchImpl?: typeof fetch
+}
+
+/**
+ * The gateway in front of the model providers and in front of quotapus.
+ *
+ * The gateway takes a model call of a caller, carries it to the next hop of its protocol and
+ * carries the answer back. It holds no key: the key of the caller travels with the call and
+ * belongs to the next hop.
+ */
+export class SquirrelevantServer {
+  private server?: Server
+  private readonly startedAt = Date.now()
+  /** The epochs of the sessions: what every session holds while its cache is warm (SRQ-SRT-011). */
+  private readonly epochs = new CacheEpochs()
+
+  constructor(private readonly dependencies: ServerDependencies) {}
+
+  /** Binds the gateway to the loopback interface and answers the port it listens on. */
+  async listen(port: number): Promise<number> {
+    const server = createServer((request, response) => {
+      // The trace of the caller travels with the request: every line of the gateway carries it.
+      void withRequestContext(request.headers, () => this.handle(request, response))
+    })
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject)
+      server.listen(port, "127.0.0.1", () => resolve())
+    })
+    this.server = server
+    return (server.address() as AddressInfo).port
+  }
+
+  /** The address the gateway listens on. */
+  get address(): string {
+    const address = this.server?.address()
+    if (!address || typeof address === "string") return ""
+    return `127.0.0.1:${address.port}`
+  }
+
+  /** The time the gateway has been serving. */
+  get uptimeSeconds(): number {
+    return Math.round((Date.now() - this.startedAt) / 1000)
+  }
+
+  /** Stops the gateway and closes the calls that are open. */
+  async close(): Promise<void> {
+    this.server?.closeAllConnections()
+    this.server?.close()
+  }
+
+  /**
+   * Forwards one call of a caller to the next hop of its protocol and answers the caller.
+   *
+   * Every model call ends in one outcome line with the fields of `CALL_FIELDS`; a refusal is
+   * that line too, so a way out cannot lose a field (the library marks a forgotten one).
+   */
+  private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const path = (request.url ?? "/").split("?")[0]
+    if (path === RECALL_PATH || path.startsWith(`${RECALL_PATH}/`)) {
+      this.answerRecall(path, request, response)
+      return
+    }
+    const config = this.dependencies.config()
+    using call = getLogger().outcomeLine("call", CALL_FIELDS)
+    call.set({ path, switched: config.switch, session: headerSessionOf(request.headers) })
+    if (request.method !== "POST") {
+      refuseBeforeForwarding(call, response, 405, "method_not_allowed", methodRefusal(request.method ?? "", path))
+      return
+    }
+    const route = resolveProtocolRoute(path, config)
+    if (!route) {
+      refuseBeforeForwarding(call, response, 404, "not_found", routeRefusal(path))
+      return
+    }
+    const body = await readBody(request)
+    if (!body.ok) {
+      refuseBeforeForwarding(call, response, 413, "body_too_large", bodyRefusal(body.reason, MAX_BODY_BYTES))
+      return
+    }
+
+    // Derive fallback session from the caller's original body before any cuts run.
+    const session = resolveSessionKey(request.headers, body.value)
+    const knobs = resolveCacheKnobs(config.cache, path, route.protocolPath)
+    const controlled = config.switch
+      ? controlCall({
+          body: body.value,
+          config,
+          path,
+          session,
+          knobs,
+          epochs: this.epochs,
+        })
+      : { body: body.value, cuts: 0, cutsDeferred: 0, epochFlushed: false }
+    const hop = route.nextHop
+    call.set({
+      next_hop: hop,
+      session,
+      bytes_in: body.value.length,
+      bytes_out: controlled.body.length,
+      cuts: controlled.cuts,
+      cuts_deferred: controlled.cutsDeferred,
+      epoch_flushed: controlled.epochFlushed,
+    })
+    const outcome = await callNextHop({
+      baseUrl: hop,
+      path: route.protocolPath,
+      headers: request.headers,
+      body: controlled.body,
+      timeoutSeconds: config.timeoutSeconds,
+      fetchImpl: this.dependencies.fetchImpl,
+    })
+    if (!outcome.ok) {
+      const message = nextHopRefusal(outcome.reason, hop)
+      call.set({ ...EMPTY_TOKEN_USAGE, status: 502 })
+      call.end("failed", { level: "ERROR", message, err: outcome.cause })
+      answerJson(response, 502, { error: { kind: "next_hop_unreachable", message } })
+      return
+    }
+    const usage = await writeAnswer(response, outcome.response, outcome.release, path)
+    call.set({ ...usage, status: outcome.response.status })
+    call.end("answered", { message: "the next hop answered the call" })
+  }
+
+  /**
+   * Answers the request for what the control cut under an id.
+   *
+   * The answer is the text of the cut as it was before the cut, with the ids and the kind
+   * of what was cut (SRQ-SRT-005).
+   */
+  private answerRecall(path: string, request: IncomingMessage, response: ServerResponse): void {
+    if (request.method !== "GET") {
+      const message = recallMethodRefusal(request.method ?? "", path)
+      reportRefusal(message, "squirrelevant.recall.refused")
+      answerJson(response, 405, { error: { kind: "method_not_allowed", message } })
+      return
+    }
+    const id = decodeURIComponent(path.slice(RECALL_PATH.length).replace(/^\//, ""))
+    if (id.length === 0) {
+      const message = missingRecallRouteRefusal(path)
+      reportRefusal(message, "squirrelevant.recall.refused")
+      answerJson(response, 404, { error: { kind: "not_found", message } })
+      return
+    }
+    const config = this.dependencies.config()
+    const store = new RecallStore(config.storePath, config.retentionSeconds)
+    const found = store.get(id)
+    if (!found) {
+      const message = unknownRecallRouteRefusal(id, config.storePath, store.ids())
+      reportRefusal(message, "squirrelevant.recall.refused")
+      answerJson(response, 404, { error: { kind: "not_found", message } })
+      return
+    }
+    answerJson(response, 200, { id, kind: found.kind, text: found.text })
+  }
+}
+
+/**
+ * Reads the body of a call as the caller sent it.
+ *
+ * The body is read as bytes and not as text, so that it can travel unchanged.
+ */
+async function readBody(
+  request: IncomingMessage,
+): Promise<{ ok: true; value: Buffer } | { ok: false; reason: string }> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    size += buffer.length
+    if (size > MAX_BODY_BYTES) {
+      return { ok: false, reason: `the call is larger than ${MAX_BODY_BYTES} bytes` }
+    }
+    chunks.push(buffer)
+  }
+  return { ok: true, value: Buffer.concat(chunks) }
+}
+
+/**
+ * Hands the answer of the next hop to the caller as it came while passively tapping usage.
+ *
+ * The bytes of the answer travel immediately without buffering or mutation; once the stream
+ * finishes (or closes early), the returned promise resolves with the observed token counts.
+ */
+function writeAnswer(
+  response: ServerResponse,
+  upstream: Response,
+  release: () => void,
+  path: string,
+): Promise<TokenUsage> {
+  response.writeHead(upstream.status, answerHeaders(upstream.headers))
+  const body = upstream.body
+  if (!body) {
+    release()
+    response.end()
+    return Promise.resolve(EMPTY_TOKEN_USAGE)
+  }
+
+  const tap = createUsageTap(upstream.headers.get("content-type"))
+  const stream = Readable.fromWeb(body as unknown as NodeReadableStream)
+  // PassThrough transform preserves native backpressure and ensures every chunk reaches both tap and caller.
+  const tapStream = new Transform({
+    transform(chunk, _encoding, callback) {
+      tap.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string))
+      callback(null, chunk)
+    },
+  })
+
+  return new Promise<TokenUsage>((resolve) => {
+    let settled = false
+    const finish = (): void => {
+      if (settled) return
+      settled = true
+      release()
+      resolve(tap.finish())
+    }
+
+    const onError = (reason: unknown): void => {
+      const cause = reason instanceof Error ? reason : new Error(String(reason))
+      reportWarning(
+        "the stream from the next hop broke before the answer ended",
+        "squirrelevant.next_hop.stream_failed",
+        cause,
+        { path },
+      )
+      response.destroy()
+      finish()
+    }
+
+    stream.on("error", onError)
+    tapStream.on("error", onError)
+    tapStream.on("end", finish)
+    response.on("close", () => {
+      if (!settled && !response.writableEnded) {
+        stream.destroy()
+        tapStream.destroy()
+      }
+      finish()
+    })
+    stream.pipe(tapStream).pipe(response)
+  })
+}
+
+/**
+ * Refuses a call before it reaches the next hop: nothing was read or sent on, so the fields
+ * of the bytes, cuts, and upstream usage do not apply.
+ */
+function refuseBeforeForwarding(
+  call: OutcomeLine<(typeof CALL_FIELDS)[number]>,
+  response: ServerResponse,
+  status: number,
+  kind: string,
+  message: string,
+): void {
+  call.set({
+    next_hop: null,
+    bytes_in: null,
+    bytes_out: null,
+    cuts: null,
+    cuts_deferred: null,
+    epoch_flushed: null,
+    ...EMPTY_TOKEN_USAGE,
+    status,
+  })
+  // The caller sent a wrong call and the gateway refused it as it should: a person may look (WARN),
+  // but nothing failed here, so no ERROR that keeps the archive for 150 days.
+  call.end("refused", { level: "WARN", message })
+  answerJson(response, status, { error: { kind, message } })
+}
+
+/** Answers a caller with a JSON body. */
+function answerJson(response: ServerResponse, status: number, body: unknown): void {
+  const text = JSON.stringify(body)
+  response.writeHead(status, {
+    "content-type": "application/json",
+    "content-length": Buffer.byteLength(text),
+  })
+  response.end(text)
+}

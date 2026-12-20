@@ -1,0 +1,71 @@
+/**
+ * The public surface of squirrelevant.
+ *
+ * The gateway is used through the command line and through the service; the modules behind
+ * it are named here so that a caller can hold the gateway of its own.
+ */
+
+export { applyContextControl } from "./context.js"
+export type { ContextControlOptions } from "./context.js"
+export { MARK_PREFIX, parseContextMark, resolveContextMarks } from "./marks.js"
+export type {
+  ContextMark,
+  ContextMarks,
+  ContextSection,
+  LandmarkMark,
+  SectionEndMark,
+  SectionStartMark,
+} from "./marks.js"
+export { AREA_RULES, SECTION_RULES, areaRuleOf, holdsCondition, sectionRuleOf } from "./rules.js"
+export type { AreaRule, LandmarkCondition, RuleLandmark, SectionRule } from "./rules.js"
+export { areaNote, cutContext, sectionNote } from "./cut.js"
+export type { CutInput, CutNote, CutResult, CutUnit, RecoveredCut } from "./cut.js"
+export { DEFAULT_CACHE_KNOBS, readCacheConfig, resolveCacheKnobs } from "./cache-config.js"
+export type { CacheConfig, CacheConfigResult, CacheKnobs, CachePolicy } from "./cache-config.js"
+export { DEFAULT_STANDALONE_CONFIG, readStandaloneConfig } from "./standalone-config.js"
+export type {
+  BulkyToolOutputsConfig,
+  DuplicateFileReadsConfig,
+  StandaloneConfig,
+  StandaloneConfigResult,
+} from "./standalone-config.js"
+export { standaloneCuts } from "./standalone.js"
+export type { StandaloneInput, ToolResultSpan } from "./standalone.js"
+export { CacheEpochs } from "./epoch.js"
+export type { EpochCandidate, EpochDecider, EpochDecision, EpochInput, FlushReason } from "./epoch.js"
+export { controlCall } from "./controlled-call.js"
+export type { ControlledCall, ControlInput } from "./controlled-call.js"
+export { RecallStore } from "./recall-store.js"
+export type { StoredCut } from "./recall-store.js"
+export {
+  asksForUsage,
+  findLevel,
+  levelUsage,
+  resolveLevel,
+  unknownFlagOf,
+  unknownWordRefusal,
+  valuesOf,
+} from "./cli-levels.js"
+export type { LevelNode, ResolvedLevel } from "./cli-levels.js"
+export {
+  CHAT_COMPLETIONS_PATH,
+  ConfigHolder,
+  DEFAULT_CONFIG_PATH,
+  DEFAULT_RETENTION_SECONDS,
+  DEFAULT_STORE_PATH,
+  DEFAULT_TIMEOUT_SECONDS,
+  MESSAGES_PATH,
+  PROTOCOL_PATHS,
+  isProtocolPath,
+  loadConfig,
+  parseConfig,
+} from "./config.js"
+export type { ConfigResult, ProtocolPath, SquirrelevantConfig } from "./config.js"
+export { answerHeaders, callNextHop, headersForNextHop } from "./next-hop.js"
+export type { NextHopCall, NextHopResult } from "./next-hop.js"
+export { CALL_FIELDS, MAX_BODY_BYTES, RECALL_PATH, SquirrelevantServer } from "./server.js"
+export type { ServerDependencies } from "./server.js"
+export { SESSION_HEADER, fallbackSessionKey, headerSessionOf, resolveSessionKey } from "./session-key.js"
+export { EMPTY_TOKEN_USAGE, createUsageTap, extractUsageFromPayload } from "./usage-tap.js"
+export type { TokenUsage, UsageTap } from "./usage-tap.js"
+export { VERSION } from "./version.js"

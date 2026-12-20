@@ -1,0 +1,21 @@
+# squirrelevant (cmoniq-squirrelevant)
+
+> Long agent sessions stay lean and cache-friendly — and nothing that is cut is ever lost.
+
+Cache-aware context pruning proxy for AI coding agents (OpenAI-compatible and Anthropic APIs), running on 127.0.0.1.
+
+## Entry points
+- [README](README.md): Overview, the claim, gateway routes (`/v1/chat/completions`, `/v1/messages`, `/recall/<id>`) and companion tools.
+- [Quickstart guide](docs/quickstart.md): 5-minute install, copy-paste agent setup prompt, tuning recipe, recall, and clean uninstall.
+- [Technical reference](docs/reference.md): Complete CLI flags, exit codes, JSON schema, cache-epoch math, structured log events, systemd unit, and TypeScript API.
+
+## Agent CLI commands
+- `squirrelevant init --yes --json`: Chain existing IDE upstreams through the local proxy with a reversible backup and turn cuts on.
+- `squirrelevant doctor --json`: Verify config, loopback reachability, self-loop guard, recall store, IDE routing, and tools registry.
+- `squirrelevant check --json`: Validate configuration without starting the server.
+- `squirrelevant recall <id> --json`: Retrieve the exact original text of a cut block by ID.
+- `squirrelevant uninstall --json`: Restore prior IDE upstreams from backup and unregister the tool.
+
+## Works with
+- [rizzstructions](https://github.com/cmoniq/cmoniq-rizzstructions): Re-injected skills, reminders and handbooks never pile up: only the newest copy of each stays in context.
+- [rattorney](https://github.com/cmoniq/cmoniq-rattorney): Re-read task records drop out: only the latest view of each task stays in context.
