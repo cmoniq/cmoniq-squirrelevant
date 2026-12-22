@@ -141,6 +141,7 @@ function initDocument(result: InitResult): Record<string, unknown> {
     changed: result.changed,
     skipped: result.skipped,
     registryPath: result.registryPath,
+    skillsWritten: result.skillsWritten,
   }
 }
 
@@ -151,6 +152,7 @@ function initLines(result: InitResult): string[] {
     `  the configuration ${result.configPath} (${result.configWritten ? "written" : "kept"})`,
     `  the backup of the upstream ${result.backupPath} (${result.backupWritten ? "written" : "kept"})`,
     `  the registry of the tools of the machine ${result.registryPath}`,
+    `  the bundled skills (${result.skillsWritten.length} written)`,
   ]
   for (const [name, upstream] of Object.entries(result.upstreams)) {
     lines.push(`  the upstream ${name} -> ${upstream}`)
@@ -175,6 +177,7 @@ function updateDocument(result: UpdateResult): Record<string, unknown> {
     changed: result.changed,
     skipped: result.skipped,
     registryPath: result.registryPath,
+    skillsWritten: result.skillsWritten,
   }
 }
 
@@ -185,6 +188,7 @@ function updateLines(result: UpdateResult): string[] {
     `  the configuration ${result.configPath} (kept)`,
     `  the backup of the upstream ${result.backupPath} (${result.backupWritten ? "written" : "kept"})`,
     `  the registry of the tools of the machine ${result.registryPath}`,
+    `  the bundled skills (${result.skillsWritten.length} written)`,
   ]
   for (const route of result.changed) {
     lines.push(`  ${route.consumer}: ${route.path} ${route.keyPath.join(".")} -> ${route.to}`)
@@ -205,6 +209,7 @@ function uninstallDocument(result: UninstallResult): Record<string, unknown> {
     restored: result.restored,
     registryPath: result.registryPath,
     registryEntryRemoved: result.registryEntryRemoved,
+    skillsRemoved: result.skillsRemoved,
   }
 }
 
@@ -217,6 +222,7 @@ function uninstallLines(result: UninstallResult): string[] {
       result.registryEntryRemoved ? "removed" : "was not there"
     })`,
     `  the configuration ${result.configPath} (${result.configRemoved ? "removed" : "kept"})`,
+    `  the bundled skills (${result.skillsRemoved.length} removed)`,
   ]
   for (const route of result.restored) {
     lines.push(`  ${route.consumer}: ${route.path} ${route.keyPath.join(".")} -> ${route.to}`)

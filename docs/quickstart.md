@@ -36,7 +36,7 @@ Requires **Node.js >= 22.19**.
 # 1. Install the CLI
 npm install -g @cmoniq/cmoniq-squirrelevant
 
-# 2. Write config, save a reversible upstream backup, and chain detected IDEs
+# 2. Write config, save a reversible upstream backup, chain detected IDEs, and install bundled skills
 squirrelevant init --yes
 
 # 3. Validate the active config
@@ -45,7 +45,7 @@ squirrelevant check --json
 # 4. Start the loopback proxy (keep running in another terminal or background)
 squirrelevant serve &
 
-# 5. Verify config, self-loop guard, recall store, IDE routing, and live loopback proxy
+# 5. Verify config, self-loop guard, recall store, IDE routing, skills, and live loopback proxy
 squirrelevant doctor --json
 ```
 
@@ -119,7 +119,7 @@ curl -s http://127.0.0.1:8792/recall/<id>
 ### 3. Clean uninstall (restores prior IDE settings)
 
 ```bash
-# Restore prior IDE upstreams from backup and unregister the tool (keeps config)
+# Restore prior IDE upstreams from backup, remove installed skills, and unregister the tool (keeps config)
 squirrelevant uninstall --json
 
 # Restore prior IDE upstreams and delete the squirrelevant config and recall store too

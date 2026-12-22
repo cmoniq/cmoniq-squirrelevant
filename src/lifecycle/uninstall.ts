@@ -13,6 +13,7 @@ import { writeFileAtomic } from "./atomic-write.js"
 import { removeJsonMember, replaceJsonValue } from "./json-surgery.js"
 import { backupPathFor, readBackup, type BackupRoute } from "./upstream-backup.js"
 import { TOOL_NAME, removeToolEntry, registryPath } from "./tools-registry.js"
+import { removeSquirrelevantSkills } from "./skills.js"
 
 /** What the removal was asked to do. */
 export interface UninstallOptions {
@@ -50,6 +51,8 @@ export interface UninstallResult {
   readonly registryPath: string
   /** Whether the entry of the gateway was taken out of the registry. */
   readonly registryEntryRemoved: boolean
+  /** Skill and rizzplay files removed during uninstall. */
+  readonly skillsRemoved: readonly string[]
 }
 
 /** The outcome of the removal: what it did, or why it did nothing. */
@@ -68,6 +71,7 @@ export function runUninstall(options: UninstallOptions): UninstallOutcome {
     return { ok: false, reason: uninstallWithoutBackup(backupPath) }
   }
   const restored = restoreConsumers(backup.routes)
+  const skillsRemoved = removeSquirrelevantSkills().removed
   const registryEntryRemoved = removeToolEntry(TOOL_NAME)
   rmSync(backupPath, { force: true })
   const { configRemoved, storeRemoved } = purgeGatewayData(options)
@@ -81,6 +85,7 @@ export function runUninstall(options: UninstallOptions): UninstallOutcome {
       restored,
       registryPath: registryPath(),
       registryEntryRemoved,
+      skillsRemoved,
     },
   }
 }

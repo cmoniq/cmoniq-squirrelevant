@@ -36,11 +36,11 @@ squirrelevant serve [--config <path>]                                  serve the
 squirrelevant check [--config <path>] [--json]                         check the configuration and print what it would do
 squirrelevant recall <id> [--config <path>] [--json]                   print what the control cut under that id
 squirrelevant init [--config <path>] [--port <n>] [--upstream-openai <url>] [--upstream-anthropic <url>] [--ide auto|opencode|claude-code|none] [--yes] [--force] [--json]
-                                                                       chain existing IDE upstreams through squirrelevant and write config + backup
+                                                                       chain existing IDE upstreams through squirrelevant, write config + backup, and install bundled skills
 squirrelevant update [--config <path>] [--ide auto|opencode|claude-code|none] [--json]
-                                                                       refresh consumer routing and tools registry without overwriting config
-squirrelevant uninstall [--config <path>] [--purge] [--json]           restore prior IDE upstreams from backup and remove tools registry entry (`--purge` also deletes config and recall store)
-squirrelevant doctor [--config <path>] [--json]                        verify config, loopback reachability, self-loop absence, recall store, IDE routing, and tools registry
+                                                                       refresh consumer routing, bundled skills, and tools registry without overwriting config
+squirrelevant uninstall [--config <path>] [--purge] [--json]           restore prior IDE upstreams from backup, remove bundled skills, and remove tools registry entry (`--purge` also deletes config and recall store)
+squirrelevant doctor [--config <path>] [--json]                        verify config, loopback reachability, self-loop absence, recall store, IDE routing, tools registry, and bundled skills
 squirrelevant help                                                     print usage
 squirrelevant version                                                  print version
 ```

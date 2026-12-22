@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "tool": "squirrelevant",
+  "version": "0.1.0",
+  "configDefaults": {
+    "port": 8792,
+    "switch": true
+  },
+  "skills": [
+    {
+      "id": "use-squirrelevant",
+      "license": "Apache-2.0",
+      "title": "Using `squirrelevant`",
+      "description": {
+        "base": "Operate the squirrelevant loopback context-pruning proxy through its CLI: initialize and refresh IDE routing and skills with init and update, verify health with doctor, validate config with check, serve on loopback, recover pruned context with recall, and remove cleanly with uninstall."
+      },
+      "rizzplay": {
+        "always": false,
+        "priority": "normal",
+        "triggers": [
+          {
+            "tools": [
+              "squirrelevant"
+            ]
+          },
+          {
+            "promptMatches": "\\bsquirrelevant\\b|recall\\s+tool-result:|cache-aware\\s+pruning|context\\s+pruning\\s+proxy"
+          }
+        ],
+        "forms": {
+          "brief": "Manage the squirrelevant loopback context-pruning proxy with --json CLI commands (init --yes, update, doctor, check, recall, serve, uninstall) and recover any cut text by recall ID instead of re-reading or guessing.",
+          "nudge": "Use squirrelevant CLI commands (--json) for setup, checks, recall, and uninstall."
+        }
+      },
+      "sections": [
+        {
+          "id": "what-it-is",
+          "heading": "What `squirrelevant` is",
+          "slices": [
+            {
+              "file": "slices/overview.md"
+            }
+          ]
+        },
+        {
+          "id": "lifecycle-commands",
+          "heading": "Lifecycle commands",
+          "slices": [
+            {
+              "file": "slices/lifecycle.md"
+            }
+          ]
+        },
+        {
+          "id": "runtime-and-recall",
+          "heading": "Runtime, validation, and recall",
+          "slices": [
+            {
+              "file": "slices/operations.md"
+            }
+          ]
+        },
+        {
+          "id": "configuration-and-passthrough",
+          "heading": "Configuration and runtime passthrough",
+          "slices": [
+            {
+              "file": "slices/configuration.md"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -27,6 +27,7 @@ export interface UpdateResult {
   readonly changed: readonly ChangedRoute[]
   readonly skipped: readonly SkippedRoute[]
   readonly registryPath: string
+  readonly skillsWritten: readonly string[]
 }
 
 /** Outcome of running `squirrelevant update`. */
@@ -75,6 +76,7 @@ export function runUpdate(options: UpdateOptions): UpdateOutcome {
       changed: outcome.result.changed,
       skipped: outcome.result.skipped,
       registryPath: outcome.result.registryPath,
+      skillsWritten: outcome.result.skillsWritten,
     },
   }
 }

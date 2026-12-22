@@ -1,0 +1,11 @@
+```bash
+squirrelevant serve [--config <path>]
+squirrelevant check [--config <path>] [--json]
+squirrelevant recall <id> [--config <path>] [--json]
+```
+
+- **`serve`**: starts the loopback HTTP gateway on `127.0.0.1:<port>`. Exposed routes are `POST /v1/chat/completions`, `POST /v1/messages`, `GET /recall/<id>`, and `GET /health` (all other paths and bodies over 16 MiB are refused).
+- **`check`**: validates `config.json` without starting the server and reports port, switch state, next hops, upstreams, and recall store path.
+- **`recall <id>`**: prints the exact original text archived under `<id>` (such as `tool-result:<call-id>`). Also reachable over loopback HTTP at `GET /recall/<id>`. Exits `1` when `<id>` is missing or expired.
+
+Exit codes across all commands: `0` on success, `1` on config refusal, missing recall ID, failing `doctor` check, or startup failure, and `2` on unknown commands, unknown flags, or invalid arguments.

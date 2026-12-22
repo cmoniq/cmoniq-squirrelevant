@@ -20,7 +20,8 @@ import {
   type BackupRoute,
   type UpstreamBackup,
 } from "./upstream-backup.js"
-import { TOOL_NAME, upsertToolEntry } from "./tools-registry.js"
+import { TOOL_NAME, readToolEntry, upsertToolEntry } from "./tools-registry.js"
+import { deliverSquirrelevantSkills, squirrelevantDeckFolder } from "./skills.js"
 import {
   ANTHROPIC_UPSTREAM,
   DEFAULT_ANTHROPIC_UPSTREAM,
@@ -100,6 +101,8 @@ export interface InitResult {
   readonly skipped: readonly SkippedRoute[]
   /** The file of the registry of the tools of the machine. */
   readonly registryPath: string
+  /** Skill and rizzplay files written during installation. */
+  readonly skillsWritten: readonly string[]
 }
 
 /** The outcome of the installation: what it did, or why it did nothing. */
@@ -139,6 +142,7 @@ export function runInit(options: InitOptions): InitOutcome {
   const backupWritten = writeBackupOfUpstream(backupPath, backup, routes, chain, port)
   patchConsumers(chain.patched)
   const registryPath = registerGateway(options.configPath)
+  const skillsWritten = deliverSquirrelevantSkills({ configPath: options.configPath, ide: options.ide })
   return {
     ok: true,
     result: {
@@ -151,6 +155,7 @@ export function runInit(options: InitOptions): InitOutcome {
       changed: chain.changed,
       skipped: chain.skipped,
       registryPath,
+      skillsWritten,
     },
   }
 }
@@ -378,5 +383,13 @@ function patchConsumers(patched: readonly PatchedRoute[]): void {
 
 /** Registers the gateway in the registry of the tools of the machine. */
 function registerGateway(configPath: string): string {
-  return upsertToolEntry(TOOL_NAME, { package: PACKAGE, configFiles: [configPath] })
+  const existing = readToolEntry(TOOL_NAME)
+  const deckDir = squirrelevantDeckFolder()
+  return upsertToolEntry(TOOL_NAME, {
+    ...existing,
+    package: PACKAGE,
+    enabled: existing?.enabled ?? true,
+    configFiles: [configPath],
+    ...(deckDir === undefined ? {} : { rizzdeck: deckDir }),
+  })
 }

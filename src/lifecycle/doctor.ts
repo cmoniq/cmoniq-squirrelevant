@@ -12,6 +12,7 @@ import { storePath } from "../paths.js"
 import { detectRoutes } from "./consumers.js"
 import { isOwnLoopback, loopbackOrigin } from "./upstream-chain.js"
 import { TOOL_NAME, readToolEntry } from "./tools-registry.js"
+import { checkSquirrelevantSkills } from "./skills.js"
 
 /** The port of the gateway, when the configuration of the machine names none. */
 const FALLBACK_PORT = 8792
@@ -55,6 +56,7 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     checkRecallStore(config.ok ? config.config.storePath : storePath()),
     checkIdeRouting(port),
     checkToolsRegistry(),
+    checkSkills(options.configPath),
   ]
   return {
     configPath: options.configPath,
@@ -222,6 +224,40 @@ function checkToolsRegistry(): DoctorCheck {
     ok: false,
     detail: "the registry of the tools of the machine holds no entry of the gateway",
     remediation: "squirrelevant init --yes",
+  }
+}
+
+/** The check of installed squirrelevant skills and rizzplays against the bundled rizzdeck. */
+function checkSkills(configPath: string): DoctorCheck {
+  try {
+    const report = checkSquirrelevantSkills({ configPath })
+    if (report.upToDate) {
+      return {
+        name: "skills",
+        ok: true,
+        detail: "installed squirrelevant skills are up to date",
+      }
+    }
+    const parts: string[] = []
+    if (report.missing.length > 0) parts.push(`${report.missing.length} missing`)
+    if (report.outdated.length > 0) parts.push(`${report.outdated.length} outdated`)
+    if (report.stale.length > 0) parts.push(`${report.stale.length} stale`)
+    if (report.leftOver.length > 0) parts.push(`${report.leftOver.length} leftover`)
+    if (report.rizzplays.length > 0) parts.push(`${report.rizzplays.length} rizzplay drift`)
+    if (report.recordedMissing.length > 0) parts.push(`${report.recordedMissing.length} recorded missing`)
+    return {
+      name: "skills",
+      ok: false,
+      detail: `installed squirrelevant skills need refresh (${parts.join(", ")})`,
+      remediation: "squirrelevant update",
+    }
+  } catch (reason) {
+    return {
+      name: "skills",
+      ok: false,
+      detail: `squirrelevant skills check failed: ${messageOf(reason)}`,
+      remediation: "squirrelevant update",
+    }
   }
 }
 
