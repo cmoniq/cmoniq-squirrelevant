@@ -81,29 +81,34 @@ function claudeCodeRoute(): ConsumerRoute | undefined {
   }
 }
 
+/** Top-level provider map keys supported by OpenCode (V2 uses `providers`, V1 used `provider`). */
+const OPENCODE_PROVIDER_KEYS = ["providers", "provider"] as const
+
 /** The ways out of the providers of OpenCode, when the machine has it. */
 function opencodeRoutes(): ConsumerRoute[] {
   const path = opencodeConfigPath()
   if (!existsSync(path)) return []
   const text = readFileSync(path, "utf8")
-  const providers = readProviders(text)
   const routes: ConsumerRoute[] = []
   const names = new Set<string>()
-  for (const [id, provider] of Object.entries(providers)) {
-    const settings = isRecord(provider["settings"]) ? provider["settings"] : undefined
-    if (settings === undefined) continue
-    const baseUrl = readJsonString(text, ["provider", id, "settings", "baseURL"])
-    if (baseUrl === undefined) continue
-    const name = uniqueName(upstreamName(id), names)
-    routes.push({
-      consumer: "opencode",
-      path,
-      keyPath: ["provider", id, "settings", "baseURL"],
-      parentPath: ["provider", id, "settings"],
-      upstream: name,
-      baseUrl,
-      parentText: findJsonValue(text, ["provider", id, "settings"])?.text,
-    })
+  for (const rootKey of OPENCODE_PROVIDER_KEYS) {
+    const providers = readProviders(text, rootKey)
+    for (const [id, provider] of Object.entries(providers)) {
+      const settings = isRecord(provider["settings"]) ? provider["settings"] : undefined
+      if (settings === undefined) continue
+      const baseUrl = readJsonString(text, [rootKey, id, "settings", "baseURL"])
+      if (baseUrl === undefined) continue
+      const name = uniqueName(upstreamName(id), names)
+      routes.push({
+        consumer: "opencode",
+        path,
+        keyPath: [rootKey, id, "settings", "baseURL"],
+        parentPath: [rootKey, id, "settings"],
+        upstream: name,
+        baseUrl,
+        parentText: findJsonValue(text, [rootKey, id, "settings"])?.text,
+      })
+    }
   }
   return routes
 }
@@ -125,9 +130,9 @@ function uniqueName(name: string, taken: Set<string>): string {
   return candidate
 }
 
-/** The providers of OpenCode, as the file of the consumer names them. */
-function readProviders(text: string): Record<string, Record<string, unknown>> {
-  const providers = readJsonRecord(text, "provider")
+/** The providers of OpenCode under one top-level key, as the file of the consumer names them. */
+function readProviders(text: string, rootKey: string): Record<string, Record<string, unknown>> {
+  const providers = readJsonRecord(text, rootKey)
   const found: Record<string, Record<string, unknown>> = {}
   for (const [id, provider] of Object.entries(providers)) {
     if (isRecord(provider)) found[id] = provider
