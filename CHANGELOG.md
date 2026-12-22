@@ -2,6 +2,17 @@
 
 All notable changes to `@cmoniq/cmoniq-squirrelevant` are documented in this file.
 
+## 0.2.1 - 2026-12-22
+
+### Fixed
+
+- Read the CLI version dynamically from `package.json` instead of using a hardcoded constant.
+- Align the declared Node.js engine floor with the requirements of dependencies.
+
+### Documentation
+
+- Update README and reference docs to match the package's declared Node.js version floor.
+
 ## 0.2.0 - 2026-12-20
 
 ### Added
