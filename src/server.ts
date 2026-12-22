@@ -11,6 +11,7 @@ import { getLogger } from "./logging/logger.js"
 import { reportRefusal, reportWarning } from "./logging/output.js"
 import { answerHeaders, callNextHop } from "./next-hop.js"
 import { RecallStore } from "./recall-store.js"
+import { isSquirrelevantRuntimeEnabled } from "./runtime-toggle.js"
 import { headerSessionOf, resolveSessionKey } from "./session-key.js"
 import { createUsageTap, EMPTY_TOKEN_USAGE, type TokenUsage } from "./usage-tap.js"
 import {
@@ -56,6 +57,8 @@ export interface ServerDependencies {
   config: () => SquirrelevantConfig
   /** The call the gateway uses; the tests give one of their own. */
   fetchImpl?: typeof fetch
+  /** Environment checked for Cmoniq runtime toggles (`CMONIQ_DISABLED`, `CMONIQ_TOOLS_FILE`). */
+  env?: NodeJS.ProcessEnv
 }
 
 /**
@@ -122,8 +125,9 @@ export class SquirrelevantServer {
       return
     }
     const config = this.dependencies.config()
+    const switched = this.effectiveSwitch(config)
     using call = getLogger().outcomeLine("call", CALL_FIELDS)
-    call.set({ path, switched: config.switch, session: headerSessionOf(request.headers) })
+    call.set({ path, switched, session: headerSessionOf(request.headers) })
     if (request.method !== "POST") {
       refuseBeforeForwarding(call, response, 405, "method_not_allowed", methodRefusal(request.method ?? "", path))
       return
@@ -142,7 +146,7 @@ export class SquirrelevantServer {
     // Derive fallback session from the caller's original body before any cuts run.
     const session = resolveSessionKey(request.headers, body.value)
     const knobs = resolveCacheKnobs(config.cache, path, route.protocolPath)
-    const controlled = config.switch
+    const controlled = switched
       ? controlCall({
           body: body.value,
           config,
@@ -195,9 +199,15 @@ export class SquirrelevantServer {
       ok: true,
       status: "ok",
       service: "squirrelevant",
-      switched: config.switch,
+      switched: this.effectiveSwitch(config),
       uptimeSeconds: this.uptimeSeconds,
     })
+  }
+
+  /** Effective pruning state: requires both local `config.switch` and Cmoniq runtime toggle. */
+  private effectiveSwitch(config: SquirrelevantConfig): boolean {
+    if (!config.switch) return false
+    return isSquirrelevantRuntimeEnabled(this.dependencies.env)
   }
 
   /**

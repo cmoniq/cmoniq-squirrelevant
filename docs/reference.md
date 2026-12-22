@@ -61,7 +61,7 @@ squirrelevant version                                                  print ver
 ## Configuration File
 
 > [!NOTE]
-> **Live reload:** squirrelevant watches its JSON config while serving. Valid edits take effect within **200 ms**; invalid JSON or schema errors are ignored so the running gateway keeps its last valid configuration. On startup, an invalid configuration is refused with the failing field and value.
+> **Live reload & Cmoniq off-switch:** squirrelevant watches its JSON config while serving (valid edits take effect within **200 ms**; invalid edits keep the last valid config). It also checks `~/.config/cmoniq/cmoniq-tools.json` (mtime-cached) and `CMONIQ_DISABLED=1` live: setting global `enabled: false`, `tools.squirrelevant.enabled: false`, or `CMONIQ_DISABLED=1` switches the proxy into **transparent passthrough** (byte-for-byte HTTP forwarding, zero pruning, `switched: false` on logs and `/health`) without refusing requests or mutating IDE configs. Note that `CMONIQ_DISABLED=1` applies to processes started with that env var; already-running daemons (`squirrelevant.service`) react live to `cmoniq-tools.json` edits.
 
 ### Top-Level Fields
 
@@ -192,9 +192,9 @@ Every forwarded or refused request emits one summary event (`squirrelevant.call.
 `path`, `next_hop`, `switched`, `session` (from `x-opencode-session-id` when present), `bytes_in`, `bytes_out`, `cuts`, `cuts_deferred`, `epoch_flushed`, `tokens_in`, `tokens_out`, `cache_read_tokens`, `cache_write_tokens`, `status`, `duration_ms`.
 
 <details>
-<summary><strong>All operational &amp; lifecycle event names</strong> (14 events)</summary>
+<summary><strong>All operational &amp; lifecycle event names</strong> (15 events)</summary>
 
-`squirrelevant.serve.started`, `squirrelevant.start.failed`, `squirrelevant.config.reloaded`, `squirrelevant.config.ignored`, `squirrelevant.config.refused`, `squirrelevant.context.failed`, `squirrelevant.epoch.flushed`, `squirrelevant.epoch.reset`, `squirrelevant.next_hop.stream_failed`, `squirrelevant.recall.refused`, `squirrelevant.command.refused`, `squirrelevant.flag.refused`, `squirrelevant.lifecycle.refused`, `squirrelevant.word.refused`.
+`squirrelevant.serve.started`, `squirrelevant.start.failed`, `squirrelevant.config.reloaded`, `squirrelevant.config.ignored`, `squirrelevant.config.refused`, `squirrelevant.tools_registry.ignored`, `squirrelevant.context.failed`, `squirrelevant.epoch.flushed`, `squirrelevant.epoch.reset`, `squirrelevant.next_hop.stream_failed`, `squirrelevant.recall.refused`, `squirrelevant.command.refused`, `squirrelevant.flag.refused`, `squirrelevant.lifecycle.refused`, `squirrelevant.word.refused`.
 
 </details>
 
@@ -230,7 +230,7 @@ npm test
 - **Context & marks:** `applyContextControl`, `MARK_PREFIX`, `parseContextMark`, `resolveContextMarks`, `AREA_RULES`, `SECTION_RULES`, `areaRuleOf`, `sectionRuleOf`, `holdsCondition`, `cutContext`, `areaNote`, `sectionNote`
 - **Cache epochs & config:** `DEFAULT_CACHE_KNOBS`, `readCacheConfig`, `resolveCacheKnobs`, `CacheEpochs`, `controlCall`
 - **Standalone rules:** `DEFAULT_STANDALONE_CONFIG`, `readStandaloneConfig`, `standaloneCuts`
-- **Gateway, recall & telemetry:** `SquirrelevantServer`, `RecallStore`, `ConfigHolder`, `loadConfig`, `parseConfig`, `callNextHop`, `resolveSessionKey`, `createUsageTap`, `extractUsageFromPayload`, `VERSION`
+- **Gateway, recall & telemetry:** `SquirrelevantServer`, `RecallStore`, `ConfigHolder`, `loadConfig`, `parseConfig`, `callNextHop`, `resolveSessionKey`, `createUsageTap`, `extractUsageFromPayload`, `isSquirrelevantRuntimeEnabled`, `clearRuntimeToggleCache`, `VERSION`
 
 </details>
 

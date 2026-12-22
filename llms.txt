@@ -2,7 +2,7 @@
 
 > Long agent sessions stay lean and cache-friendly — and nothing that is cut is ever lost.
 
-Cache-aware context pruning proxy for AI coding agents (OpenAI-compatible and Anthropic APIs), running on 127.0.0.1.
+Cache-aware context pruning proxy for AI coding agents (OpenAI-compatible and Anthropic APIs), running on 127.0.0.1. Enters transparent byte-for-byte passthrough whenever `config.switch` is `false`, `CMONIQ_DISABLED=1`, or `cmoniq-tools.json` disables Cmoniq globally or `tools.squirrelevant`.
 
 ## Entry points
 - [README](README.md): Overview, the claim, gateway routes (`/v1/chat/completions`, `/v1/messages`, `/recall/<id>`) and companion tools.
