@@ -11,6 +11,7 @@ Cache-aware context pruning proxy for AI coding agents (OpenAI-compatible and An
 
 ## Agent CLI commands
 - `squirrelevant init --yes --json`: Chain existing IDE upstreams through the local proxy with a reversible backup and turn cuts on.
+- `squirrelevant update --json`: Refresh consumer routing and tools registry while keeping your existing config and backup.
 - `squirrelevant doctor --json`: Verify config, loopback reachability, self-loop guard, recall store, IDE routing, and tools registry.
 - `squirrelevant check --json`: Validate configuration without starting the server.
 - `squirrelevant recall <id> --json`: Retrieve the exact original text of a cut block by ID.

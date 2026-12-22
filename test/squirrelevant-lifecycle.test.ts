@@ -245,7 +245,7 @@ test("TST-SRT-014: the removal takes the configuration of the gateway with it wh
   if (installed.code !== 0) {
     throw new Error(`squirrelevant init answered with the code ${installed.code}: ${installed.stderr}`)
   }
-  const removed = await runCli(["uninstall", "--remove-config"], environmentOf(machine))
+  const removed = await runCli(["uninstall", "--purge"], environmentOf(machine))
   if (removed.code !== 0) {
     throw new Error(`squirrelevant uninstall answered with the code ${removed.code}: ${removed.stderr}`)
   }

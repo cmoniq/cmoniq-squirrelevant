@@ -122,8 +122,8 @@ curl -s http://127.0.0.1:8792/recall/<id>
 # Restore prior IDE upstreams from backup and unregister the tool (keeps config)
 squirrelevant uninstall --json
 
-# Restore prior IDE upstreams and delete the squirrelevant config file too
-squirrelevant uninstall --remove-config --json
+# Restore prior IDE upstreams and delete the squirrelevant config and recall store too
+squirrelevant uninstall --purge --json
 ```
 
 <details>

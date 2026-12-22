@@ -8,6 +8,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { dirname } from "node:path"
+import { loadConfig } from "../config.js"
 import { writeFileAtomic } from "./atomic-write.js"
 import { removeJsonMember, replaceJsonValue } from "./json-surgery.js"
 import { backupPathFor, readBackup, type BackupRoute } from "./upstream-backup.js"
@@ -17,8 +18,8 @@ import { TOOL_NAME, removeToolEntry, registryPath } from "./tools-registry.js"
 export interface UninstallOptions {
   /** The file of the configuration of the gateway. */
   readonly configPath: string
-  /** Whether the configuration of the gateway is removed as well. */
-  readonly removeConfig?: boolean
+  /** Whether the configuration and local recall store of the gateway are removed as well. */
+  readonly purge?: boolean
 }
 
 /** A way out of a consumer that the removal put back as it was. */
@@ -39,6 +40,8 @@ export interface UninstallResult {
   readonly configPath: string
   /** Whether the configuration of the gateway was removed. */
   readonly configRemoved: boolean
+  /** Whether the local recall store of the gateway was removed. */
+  readonly storeRemoved: boolean
   /** The file of the backup of the upstream. */
   readonly backupPath: string
   /** The ways out that were put back as they were. */
@@ -67,12 +70,13 @@ export function runUninstall(options: UninstallOptions): UninstallOutcome {
   const restored = restoreConsumers(backup.routes)
   const registryEntryRemoved = removeToolEntry(TOOL_NAME)
   rmSync(backupPath, { force: true })
-  const configRemoved = removeConfig(options)
+  const { configRemoved, storeRemoved } = purgeGatewayData(options)
   return {
     ok: true,
     result: {
       configPath: options.configPath,
       configRemoved,
+      storeRemoved,
       backupPath,
       restored,
       registryPath: registryPath(),
@@ -130,12 +134,20 @@ function restoreRoute(text: string, route: BackupRoute): string {
   return replaceJsonValue(text, route.parentPath, route.parentText)
 }
 
-/** Removes the configuration of the gateway, when the developer asks for it. */
-function removeConfig(options: UninstallOptions): boolean {
-  if (options.removeConfig !== true) return false
-  if (!existsSync(options.configPath)) return false
-  rmSync(options.configPath, { force: true })
-  return true
+/** Remove the gateway configuration and local recall store when `--purge` is passed. */
+function purgeGatewayData(options: UninstallOptions): { readonly configRemoved: boolean; readonly storeRemoved: boolean } {
+  if (options.purge !== true) return { configRemoved: false, storeRemoved: false }
+  let storeRemoved = false
+  if (existsSync(options.configPath)) {
+    const loaded = loadConfig(options.configPath)
+    if (loaded.ok && existsSync(loaded.config.storePath)) {
+      rmSync(loaded.config.storePath, { recursive: true, force: true })
+      storeRemoved = true
+    }
+    rmSync(options.configPath, { force: true })
+    return { configRemoved: true, storeRemoved }
+  }
+  return { configRemoved: false, storeRemoved }
 }
 
 /** The folder that holds the configuration of the gateway, made when it is not there. */

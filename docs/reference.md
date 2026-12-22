@@ -37,7 +37,9 @@ squirrelevant check [--config <path>] [--json]                         check the
 squirrelevant recall <id> [--config <path>] [--json]                   print what the control cut under that id
 squirrelevant init [--config <path>] [--port <n>] [--upstream-openai <url>] [--upstream-anthropic <url>] [--ide auto|opencode|claude-code|none] [--yes] [--force] [--json]
                                                                        chain existing IDE upstreams through squirrelevant and write config + backup
-squirrelevant uninstall [--config <path>] [--remove-config] [--json]   restore prior IDE upstreams from backup and remove tools registry entry
+squirrelevant update [--config <path>] [--ide auto|opencode|claude-code|none] [--json]
+                                                                       refresh consumer routing and tools registry without overwriting config
+squirrelevant uninstall [--config <path>] [--purge] [--json]           restore prior IDE upstreams from backup and remove tools registry entry (`--purge` also deletes config and recall store)
 squirrelevant doctor [--config <path>] [--json]                        verify config, loopback reachability, self-loop absence, recall store, IDE routing, and tools registry
 squirrelevant help                                                     print usage
 squirrelevant version                                                  print version
@@ -47,7 +49,7 @@ squirrelevant version                                                  print ver
 
 - `--help` / `-h` prints usage for the current command level and exits `0`.
 - Unknown commands or flags are refused with the unrecognized token, nearest match, and exact usage hint.
-- With `--json`, `check`, `recall`, `init`, `uninstall`, and `doctor` write a single machine-readable JSON document to `stdout` while keeping diagnostics on `stderr`.
+- With `--json`, `check`, `recall`, `init`, `update`, `uninstall`, and `doctor` write a single machine-readable JSON document to `stdout` while keeping diagnostics on `stderr`.
 - **Config path resolution order:** `--config <path>` / `--config=<path>` → `SQUIRRELEVANT_CONFIG` → `~/.config/squirrelevant/config.json`.
 
 | Exit Code | Meaning |

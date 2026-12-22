@@ -12,7 +12,7 @@ import {
 import { closeLogger } from "./logging/logger.js"
 import { printResult, reportNote, reportRefusal } from "./logging/output.js"
 import { RecallStore } from "./recall-store.js"
-import { runDoctorCommand, runInitCommand, runUninstallCommand } from "./lifecycle/cli-lifecycle.js"
+import { runDoctorCommand, runInitCommand, runUninstallCommand, runUpdateCommand } from "./lifecycle/cli-lifecycle.js"
 import {
   configRefusal,
   missingRecallIdRefusal,
@@ -31,7 +31,8 @@ const USAGE = [
   "  squirrelevant check [--config <path>] [--json]   check the configuration and print what it would do",
   "  squirrelevant recall <id> [--config <path>] [--json]   print what the control cut under that id",
   "  squirrelevant init [--config <path>] [--port <n>] [--upstream-openai <url>] [--upstream-anthropic <url>] [--ide auto|opencode|claude-code|none] [--yes] [--force] [--json]",
-  "  squirrelevant uninstall [--config <path>] [--remove-config] [--json]",
+  "  squirrelevant update [--config <path>] [--ide auto|opencode|claude-code|none] [--json]",
+  "  squirrelevant uninstall [--config <path>] [--purge] [--json]",
   "  squirrelevant doctor [--config <path>] [--json]",
   "  squirrelevant help                      print this text",
   "  squirrelevant version | --version | -V  print the version",
@@ -82,10 +83,17 @@ const LEVELS: LevelNode = {
       children: [],
     },
     {
+      name: "update",
+      summary: "refresh consumer routing and tools registry for an existing gateway install",
+      usage: "[--config <path>] [--ide auto|opencode|claude-code|none] [--json]",
+      flags: ["--config", "--ide", "--json"],
+      children: [],
+    },
+    {
       name: "uninstall",
       summary: "take the gateway off this machine",
-      usage: "[--config <path>] [--remove-config] [--json]",
-      flags: ["--config", "--remove-config", "--json"],
+      usage: "[--config <path>] [--purge] [--json]",
+      flags: ["--config", "--purge", "--json"],
       children: [],
     },
     {
@@ -180,15 +188,10 @@ async function run(argv: string[]): Promise<number> {
     reportRefusal(configPath.reason, "squirrelevant.config.refused")
     return 2
   }
-  if (command === "init") {
-    return runInitCommand(rest, configPath.path)
-  }
-  if (command === "uninstall") {
-    return runUninstallCommand(rest, configPath.path)
-  }
-  if (command === "doctor") {
-    return await runDoctorCommand(rest, configPath.path)
-  }
+  if (command === "init") return runInitCommand(rest, configPath.path)
+  if (command === "update") return runUpdateCommand(rest, configPath.path)
+  if (command === "uninstall") return runUninstallCommand(rest, configPath.path)
+  if (command === "doctor") return await runDoctorCommand(rest, configPath.path)
   if (command === "recall") {
     // The words of the recall are read before the configuration: a command line that names
     // the wrong words is wrong on its own, and the configuration is not its affair.

@@ -10,6 +10,7 @@ import type { IdeSelection } from "./consumers.js"
 import { runDoctor } from "./doctor.js"
 import { runInit, type InitResult } from "./init.js"
 import { runUninstall, type UninstallResult } from "./uninstall.js"
+import { runUpdate, type UpdateResult } from "./update.js"
 
 /** The event of a refusal of the lifecycle commands. */
 const REFUSED = "squirrelevant.lifecycle.refused"
@@ -29,7 +30,7 @@ interface Flags {
   readonly ide: IdeSelection
   readonly yes: boolean
   readonly force: boolean
-  readonly removeConfig: boolean
+  readonly purge: boolean
 }
 
 /** The outcome of reading the flags of a lifecycle command. */
@@ -60,6 +61,23 @@ export function runInitCommand(args: readonly string[], configPath: string): num
   return 0
 }
 
+/** Runs the command that refreshes an existing gateway installation on this machine. */
+export function runUpdateCommand(args: readonly string[], configPath: string): number {
+  const read = readFlags(args)
+  if (!read.ok) {
+    reportRefusal(read.reason, USAGE_REFUSED)
+    return 2
+  }
+  const flags = read.flags
+  const outcome = runUpdate({ configPath, ide: flags.ide })
+  if (!outcome.ok) {
+    reportRefusal(outcome.reason, REFUSED)
+    return 1
+  }
+  printDocument({ command: "update", ok: true, ...updateDocument(outcome.result) }, updateLines(outcome.result), flags.json)
+  return 0
+}
+
 /** Runs the command that takes the gateway off this machine. */
 export function runUninstallCommand(args: readonly string[], configPath: string): number {
   const read = readFlags(args)
@@ -68,7 +86,7 @@ export function runUninstallCommand(args: readonly string[], configPath: string)
     return 2
   }
   const flags = read.flags
-  const outcome = runUninstall({ configPath, removeConfig: flags.removeConfig })
+  const outcome = runUninstall({ configPath, purge: flags.purge })
   if (!outcome.ok) {
     reportRefusal(outcome.reason, REFUSED)
     return 1
@@ -146,11 +164,43 @@ function initLines(result: InitResult): string[] {
   return lines
 }
 
+/** The document of the result of updating the gateway installation. */
+function updateDocument(result: UpdateResult): Record<string, unknown> {
+  return {
+    configPath: result.configPath,
+    port: result.port,
+    backupPath: result.backupPath,
+    backupWritten: result.backupWritten,
+    upstreams: result.upstreams,
+    changed: result.changed,
+    skipped: result.skipped,
+    registryPath: result.registryPath,
+  }
+}
+
+/** The lines of the result of updating the gateway installation. */
+function updateLines(result: UpdateResult): string[] {
+  const lines = [
+    `the gateway installation is up to date on 127.0.0.1:${result.port}`,
+    `  the configuration ${result.configPath} (kept)`,
+    `  the backup of the upstream ${result.backupPath} (${result.backupWritten ? "written" : "kept"})`,
+    `  the registry of the tools of the machine ${result.registryPath}`,
+  ]
+  for (const route of result.changed) {
+    lines.push(`  ${route.consumer}: ${route.path} ${route.keyPath.join(".")} -> ${route.to}`)
+  }
+  for (const route of result.skipped) {
+    lines.push(`  ${route.consumer}: ${route.path} ${route.keyPath.join(".")} was left alone: ${route.reason}`)
+  }
+  return lines
+}
+
 /** The document of the result of the removal. */
 function uninstallDocument(result: UninstallResult): Record<string, unknown> {
   return {
     configPath: result.configPath,
     configRemoved: result.configRemoved,
+    storeRemoved: result.storeRemoved,
     backupPath: result.backupPath,
     restored: result.restored,
     registryPath: result.registryPath,
@@ -207,7 +257,7 @@ function readFlags(args: readonly string[]): FlagsOutcome {
       ide: ide.ide,
       yes: args.includes("--yes"),
       force: args.includes("--force"),
-      removeConfig: args.includes("--remove-config"),
+      purge: args.includes("--purge"),
     },
   }
 }
