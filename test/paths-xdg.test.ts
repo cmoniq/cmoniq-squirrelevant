@@ -1,5 +1,8 @@
 /**
- * Tests for SRQ-HRN-121 XDG root resolution in squirrelevant/src/paths.ts.
+ * The places of the machine that the gateway reads and writes (SRQ-HRN-121).
+ *
+ * The roots of the machine are the roots of `@cmoniq/cmoniq-config`, and a home that is
+ * named by `SQUIRRELEVANT_HOME` holds the files of the gateway alone.
  */
 import assert from "node:assert/strict"
 import { join } from "node:path"

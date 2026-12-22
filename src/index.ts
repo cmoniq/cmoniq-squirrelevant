@@ -63,7 +63,7 @@ export {
 export type { ConfigResult, ProtocolPath, SquirrelevantConfig } from "./config.js"
 export { answerHeaders, callNextHop, headersForNextHop } from "./next-hop.js"
 export type { NextHopCall, NextHopResult } from "./next-hop.js"
-export { CALL_FIELDS, MAX_BODY_BYTES, RECALL_PATH, SquirrelevantServer } from "./server.js"
+export { CALL_FIELDS, HEALTH_PATH, MAX_BODY_BYTES, RECALL_PATH, SquirrelevantServer } from "./server.js"
 export type { ServerDependencies } from "./server.js"
 export { clearRuntimeToggleCache, isSquirrelevantRuntimeEnabled } from "./runtime-toggle.js"
 export { SESSION_HEADER, fallbackSessionKey, headerSessionOf, resolveSessionKey } from "./session-key.js"

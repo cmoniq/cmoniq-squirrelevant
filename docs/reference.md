@@ -177,7 +177,11 @@ Unknown tools are left untouched. Replaced results leave a short note naming the
 
 ## Recall Store
 
-Every pruned block is written to `storePath` under its recall ID and can be retrieved via `squirrelevant recall <id>` or `GET /recall/<id>`. Entries older than `retentionSeconds` expire and are pruned on read as well as proactively swept on startup and writes (capped at 10,000 files oldest-first); requesting an unknown or expired ID fails with exit code `1` (or HTTP `404`).
+Every pruned block is written to `storePath` under its recall ID and can be retrieved via `squirrelevant recall <id>` or `GET /recall/<id>`. Entries older than `retentionSeconds` expire and are pruned on read as well as proactively swept on startup and on writes.
+
+The sweep of the store keeps two bounds: the entries that are older than `retentionSeconds` are taken out, and the store holds at most **10,000 files** — the oldest file goes first, even when it has not expired yet, so that a long session cannot fill the disk. Between two sweeps of a store at least **10 minutes** pass, so that a cut does not walk the whole store on every call. The time of a file is the time the store took the text in it, so the sweep and the read of an entry agree on what is old. A sweep that fails is reported as `squirrelevant.recall.sweep_failed`; a sweep that took files out is reported as `squirrelevant.recall.swept`.
+
+Requesting an unknown or expired ID fails with exit code `1` (or HTTP `404`).
 
 ---
 
@@ -194,9 +198,9 @@ Every forwarded or refused request emits one summary event (`squirrelevant.call.
 `path`, `next_hop`, `switched`, `session` (from `x-opencode-session-id` when present), `bytes_in`, `bytes_out`, `cuts`, `cuts_deferred`, `epoch_flushed`, `tokens_in`, `tokens_out`, `cache_read_tokens`, `cache_write_tokens`, `status`, `duration_ms`.
 
 <details>
-<summary><strong>All operational &amp; lifecycle event names</strong> (15 events)</summary>
+<summary><strong>All operational &amp; lifecycle event names</strong> (19 events)</summary>
 
-`squirrelevant.serve.started`, `squirrelevant.start.failed`, `squirrelevant.config.reloaded`, `squirrelevant.config.ignored`, `squirrelevant.config.refused`, `squirrelevant.tools_registry.ignored`, `squirrelevant.context.failed`, `squirrelevant.epoch.flushed`, `squirrelevant.epoch.reset`, `squirrelevant.next_hop.stream_failed`, `squirrelevant.recall.refused`, `squirrelevant.command.refused`, `squirrelevant.flag.refused`, `squirrelevant.lifecycle.refused`, `squirrelevant.word.refused`.
+`squirrelevant.serve.started`, `squirrelevant.start.failed`, `squirrelevant.config.reloaded`, `squirrelevant.config.ignored`, `squirrelevant.config.refused`, `squirrelevant.tools_registry.ignored`, `squirrelevant.context.failed`, `squirrelevant.epoch.flushed`, `squirrelevant.epoch.reset`, `squirrelevant.next_hop.stream_failed`, `squirrelevant.recall.refused`, `squirrelevant.recall.swept`, `squirrelevant.recall.sweep_failed`, `squirrelevant.health.refused`, `squirrelevant.command.refused`, `squirrelevant.flag.refused`, `squirrelevant.lifecycle.refused`, `squirrelevant.lifecycle.usage.refused`, `squirrelevant.word.refused`.
 
 </details>
 

@@ -122,7 +122,7 @@ export function nextHopRefusal(reason: string, hop: string): string {
   ].join("\n")
 }
 
-/** The refusal of a health check asked with another method than GET. */
+/** The refusal of a health check that was asked for with another method than GET. */
 export function healthMethodRefusal(method: string, path: string): string {
   return [
     "REFUSED: the health check of the gateway answers with GET.",
@@ -141,6 +141,17 @@ export function recallMethodRefusal(method: string, path: string): string {
     `The path of the call was: ${asOneLine(path)}`,
     "The way out:",
     "  1. Ask for it with GET: curl http://127.0.0.1:<port>/recall/<id>",
+  ].join("\n")
+}
+
+/** The warning of a sweep of the store of the recall that did not go through. */
+export function recallSweepWarning(path: string, cause: string): string {
+  return [
+    "WARNING: the store of the recall was not swept; the files that are too old stay on the disk.",
+    `The cause: ${asOneLine(cause)}`,
+    `The store that was not swept: ${path}`,
+    "The way out:",
+    "  1. Give the store the room it needs and start the gateway again: squirrelevant serve",
   ].join("\n")
 }
 

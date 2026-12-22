@@ -5,10 +5,10 @@ import { CacheEpochs, type EpochDecision } from "../src/epoch.js"
 import type { StandaloneConfig } from "../src/standalone-config.js"
 
 /**
- * Multi-turn prefix byte-identity regression tests (SRQ-SRT-011, SRQ-SRT-012).
+ * The prefix of a session that stays the same — the tests of the rows SRQ-SRT-011 and SRQ-SRT-012.
  *
- * Verifies that under cache-aware policy, every non-flush turn forwards a byte-identical prefix
- * across advancing bulky turns, later duplicate-read upgrades, and held enclosing Tier 2 areas.
+ * While the cache of the provider is warm, every turn that does not flush forwards the same
+ * prefix byte for byte: a bulky output that grows, a read that a later read made out of date.
  */
 
 const FILE = "/tmp/a-file.ts"

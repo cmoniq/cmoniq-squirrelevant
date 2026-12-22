@@ -1,18 +1,23 @@
-import { createHash } from "node:crypto"
-
 /**
- * Deterministic session key derivation for model calls (SRQ-SRT-010).
+ * The session of a model call (SRQ-SRT-010).
  *
- * OpenCode identifies sessions via `x-opencode-session-id`. Callers without that header
- * (Claude Code and generic OpenAI/Anthropic clients) get a stable hash of their system
- * prompt plus first user message so multi-turn calls map to one session without logging
- * prompt text.
+ * OpenCode names the session of a call in its header; a caller that names none (Claude Code
+ * and every other client of the two protocols) gets the session of the call out of the
+ * prompt of the system and the first message of the user. The session is a hash and never
+ * the text itself: the archive of the run holds the session of a call and not its prompt.
  */
 
-/** Header in which OpenCode names the session of a model call. */
+import { createHash } from "node:crypto"
+
+/** The header in which OpenCode names the session of a model call. */
 export const SESSION_HEADER = "x-opencode-session-id"
 
-/** Derive the session identifier from request headers or, as fallback, the request body. */
+/**
+ * The session of a call, as the caller names it or as the call itself tells it.
+ *
+ * The header of the caller comes first: a caller that names its session knows it better
+ * than a hash of its prompt does.
+ */
 export function resolveSessionKey(
   headers: Record<string, string | string[] | undefined>,
   body?: unknown,
@@ -22,7 +27,7 @@ export function resolveSessionKey(
   return fallbackSessionKey(body)
 }
 
-/** Read an explicit session id from headers, or null when absent/empty. */
+/** The session that the header of the caller names, when it names one. */
 export function headerSessionOf(
   headers: Record<string, string | string[] | undefined>,
 ): string | null {
@@ -34,10 +39,12 @@ export function headerSessionOf(
 }
 
 /**
- * Derive a deterministic `ses_<16hex>` key from system prompt + first user message.
+ * The session of a call that names none: a hash of the prompt of the system and of the
+ * first message of the user.
  *
- * Returns null when the body is not a JSON object carrying either a system prompt or a
- * user message, so malformed or control calls log `session=null`.
+ * The calls of a session share the prompt of the system, so they share the hash, and the
+ * epoch of the session holds the cuts of all of them. A body that carries neither of the
+ * two texts has no session, and the line of the run says so.
  */
 export function fallbackSessionKey(body: unknown): string | null {
   const parsed = parseBodyIfNeeded(body)
@@ -56,7 +63,7 @@ export function fallbackSessionKey(body: unknown): string | null {
   return `ses_${digest}`
 }
 
-/** Parse a raw Buffer body only when the caller has not parsed it already. */
+/** The body of a call, as it is read when the caller has not read it already. */
 function parseBodyIfNeeded(body: unknown): unknown {
   if (!Buffer.isBuffer(body)) return body
   try {
@@ -66,7 +73,7 @@ function parseBodyIfNeeded(body: unknown): unknown {
   }
 }
 
-/** Extract system prompt text from Anthropic `system` or OpenAI system/developer messages. */
+/** The prompt of the system of a call, as the two protocols carry it. */
 function extractSystemText(body: Record<string, unknown>): string {
   const parts: string[] = []
   if (body.system !== undefined) {
@@ -84,7 +91,7 @@ function extractSystemText(body: Record<string, unknown>): string {
   return parts.join("\n")
 }
 
-/** Extract the first user message's text from `messages[]`. */
+/** The text of the first message of the user of a call. */
 function extractFirstUserText(body: Record<string, unknown>): string {
   if (!Array.isArray(body.messages)) return ""
   for (const entry of body.messages) {
@@ -96,7 +103,7 @@ function extractFirstUserText(body: Record<string, unknown>): string {
   return ""
 }
 
-/** Flatten string or structured content-part arrays into plain text, ignoring binary/media blocks. */
+/** The text of a content of a call, whether it is a text or a list of parts. */
 function contentToText(content: unknown): string {
   if (typeof content === "string") return content
   if (!Array.isArray(content)) return ""
@@ -112,6 +119,7 @@ function contentToText(content: unknown): string {
   return texts.join("\n")
 }
 
+/** Tells whether a value is an object that carries named fields. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }

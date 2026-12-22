@@ -1,8 +1,10 @@
 /**
- * Bundled rizzdeck skill delivery, drift checking, and cleanup for squirrelevant.
+ * The skills that the package of the gateway carries with it (SRQ-HRN-104, SRQ-RZL-005).
  *
- * Delegates skill compilation and IDE/rizzplay placement to `@cmoniq/cmoniq-rizzler`,
- * while honoring `SQUIRRELEVANT_HOME` isolation whenever tests or callers override it.
+ * The deck of the skills stands in the package, and `@cmoniq/cmoniq-rizzler` compiles it and
+ * writes it into the IDEs of the machine. A home that is named by `SQUIRRELEVANT_HOME`
+ * holds the skills of that home alone, so that a test and a run of its own never touch the
+ * skills of the developer.
  */
 import { existsSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -20,18 +22,24 @@ import {
 import type { IdeSelection } from "./consumers.js"
 import { TOOL_NAME } from "./tools-registry.js"
 
-/** Folder holding the bundled rizzdeck inside the squirrelevant package. */
+/** The folder of the deck of the skills that the package carries with it. */
 const DECK_FOLDER_NAME = "rizzdeck"
 
-/** Manifest filename inside the rizzdeck folder. */
+/** The file of the deck of the skills, in the folder of the deck. */
 const DECK_FILE_NAME = "rizzdeck.json"
 
-/** Maximum parent directory hops when resolving the package root from `src/` or `dist/src/`. */
+/** The number of folders that the search for the deck of the skills walks up. */
 const MAX_PACKAGE_SEARCH_DEPTH = 6
 
 type RizzlerIde = NonNullable<ToolInstallInput["ides"]>[number]
 
-/** Locate the bundled `rizzdeck/` directory shipped inside the squirrelevant package. */
+/**
+ * The folder of the deck of the skills that the package carries with it.
+ *
+ * The folder is looked for from the place of the module upwards, because the package is
+ * built into `dist/src` and the source stands in `src`, and the deck of the skills is
+ * beside both of them.
+ */
 export function squirrelevantDeckFolder(
   start: string = dirname(fileURLToPath(import.meta.url)),
 ): string | undefined {
@@ -47,10 +55,11 @@ export function squirrelevantDeckFolder(
 }
 
 /**
- * Build the environment passed to `@cmoniq/cmoniq-rizzler`.
+ * The environment that the writing of the skills works in.
  *
- * When `SQUIRRELEVANT_HOME` is explicitly set, redirect `HOME` and XDG roots beneath it so
- * skill delivery, drift checks, and removal stay isolated from the developer's real home.
+ * A home that is named by `SQUIRRELEVANT_HOME` holds the skills of that home alone: the
+ * home of the developer and the roots of the machine are not touched by a test and not by a
+ * run of its own.
  */
 export function skillEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const isolated = env["SQUIRRELEVANT_HOME"]?.trim()
@@ -69,14 +78,19 @@ export function skillEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEn
   }
 }
 
-/** Map squirrelevant's `--ide` selection to rizzler's IDE list (`undefined` = auto-detect). */
+/** The IDEs that the choice of the command line names, when it names any. */
 function skillIdesFor(selection: IdeSelection): readonly RizzlerIde[] | undefined {
   if (selection === "auto") return undefined
   if (selection === "none") return []
   return [selection]
 }
 
-/** Load and validate squirrelevant's bundled rizzdeck or fail loudly if absent. */
+/**
+ * The deck of the skills that the package carries with it.
+ *
+ * A package without a deck carries no skills, and the gateway says so instead of writing
+ * nothing and reporting that it did.
+ */
 function loadBundledDeck(): { readonly deckFolder: string; readonly deck: ReturnType<typeof loadRizzdeck> } {
   const deckFolder = squirrelevantDeckFolder()
   if (deckFolder === undefined) {
@@ -89,7 +103,7 @@ function loadBundledDeck(): { readonly deckFolder: string; readonly deck: Return
   return { deckFolder, deck }
 }
 
-/** Deliver squirrelevant's bundled skills (or rizzplay when governed by rizzstructions). */
+/** Writes the skills of the package into the IDEs that the command line names. */
 export function deliverSquirrelevantSkills(options: {
   readonly configPath: string
   readonly ide: IdeSelection
@@ -108,7 +122,7 @@ export function deliverSquirrelevantSkills(options: {
   return [...report.written, ...report.rizzplays]
 }
 
-/** Check installed squirrelevant skills against the bundled rizzdeck without writing disk. */
+/** The skills of the machine that differ from the deck of the package. */
 export function checkSquirrelevantSkills(options: {
   readonly configPath: string
   readonly env?: NodeJS.ProcessEnv
@@ -123,7 +137,7 @@ export function checkSquirrelevantSkills(options: {
   })
 }
 
-/** Remove rizzler-managed squirrelevant skills and rizzplays recorded in the tools registry. */
+/** Takes the skills of the package out of the IDEs of the machine. */
 export function removeSquirrelevantSkills(
   options: { readonly env?: NodeJS.ProcessEnv } = {},
 ): ToolRemoveReport {

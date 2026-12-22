@@ -1,5 +1,8 @@
 /**
- * Lifecycle skill delivery, drift checking, repair, and cleanup tests for squirrelevant.
+ * The skills of the package on a machine — the tests of the rows SRQ-HRN-104 and SRQ-SRT-014.
+ *
+ * The tests install the skills of the package on a machine of their own, let them drift, and
+ * check that the doctor of the gateway sees the drift and that the refresh repairs it.
  */
 import assert from "node:assert/strict"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"

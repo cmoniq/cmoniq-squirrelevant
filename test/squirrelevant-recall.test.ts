@@ -1,3 +1,4 @@
+import { statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 import { applyContextControl } from "../src/context.js"
@@ -116,6 +117,12 @@ test("TST-SRT-005: writing new cuts prunes expired entries and caps total recall
     throw new Error(`expired files were not pruned on put(): ${afterExpiry.join(",")}`)
   }
 
+  // The time of the file is the time of the cut: the sweep and the read agree on what is old.
+  const written = statSync(join(dir, "cmon-fresh-1.json")).mtimeMs
+  if (Math.abs(written - clock) > 1000) {
+    throw new Error(`the file of the cut carries another time: ${written} instead of ${clock}`)
+  }
+
   // Exceed maxFiles within retention window: oldest entries are evicted so the directory stays bounded.
   clock += 2_000
   store.put({ ids: ["cmon-fresh-2"], kind: "section", text: "fresh 2" })
@@ -124,9 +131,48 @@ test("TST-SRT-005: writing new cuts prunes expired entries and caps total recall
   clock += 2_000
   store.put({ ids: ["cmon-fresh-4"], kind: "section", text: "fresh 4" })
   const afterCap = store.ids().sort()
-  if (afterCap.length > 3 || !afterCap.includes("cmon-fresh-4")) {
-    throw new Error(`recall store did not enforce maxFiles=3: ${afterCap.join(",")}`)
+  if (afterCap.join(",") !== "cmon-fresh-2,cmon-fresh-3,cmon-fresh-4") {
+    throw new Error(`recall store did not keep the three newest entries: ${afterCap.join(",")}`)
   }
+})
+
+test("TST-SRT-005: the store sweeps on its own interval, not on every write", () => {
+  let clock = 1_700_000_000_000
+  const dir = join(scratch, "retention-interval")
+  const store = new RecallStore(dir, 60, () => clock, { pruneIntervalMs: 120_000, maxFiles: 0 })
+
+  store.put({ ids: ["cmon-waiting-1"], kind: "section", text: "old 1" })
+  clock += 61_000
+  store.put({ ids: ["cmon-waiting-2"], kind: "section", text: "new 1" })
+  // The write that followed the first one did not sweep: the interval had not passed yet.
+  if (!store.ids().includes("cmon-waiting-1")) {
+    throw new Error("the store swept before its interval had passed")
+  }
+
+  clock += 61_000
+  store.put({ ids: ["cmon-waiting-3"], kind: "section", text: "new 2" })
+  // The interval has passed: the sweep takes out what is old.
+  if (store.ids().includes("cmon-waiting-1")) {
+    throw new Error("the store did not sweep after its interval had passed")
+  }
+})
+
+test("TST-SRT-005: a store that is not there yet is quiet, a store that cannot be read is an error", () => {
+  const missing = new RecallStore(join(scratch, "store-that-is-not-there"), 60)
+  if (missing.pruneExpired() !== 0) {
+    throw new Error("the sweep of a store that is not there took something")
+  }
+
+  const file = join(scratch, "store-that-is-a-file")
+  writeFileSync(file, "not a folder")
+  const store = new RecallStore(file, 60)
+  let failed = false
+  try {
+    store.pruneExpired()
+  } catch {
+    failed = true
+  }
+  if (!failed) throw new Error("the sweep of a store that cannot be read was quiet")
 })
 
 test("TST-SRT-005: the command line gives back what was cut under the id of the note", async () => {

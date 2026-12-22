@@ -5,7 +5,12 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { runCli } from "./helpers.js"
 
-/** Tests for OpenCode V2 `providers` (plural) routing in init, doctor, and uninstall (SRQ-SRT-013..015). */
+/**
+ * The providers of OpenCode V2 — the tests of the rows SRQ-SRT-013, SRQ-SRT-014 and SRQ-SRT-015.
+ *
+ * OpenCode V2 names its providers in the plural, and the gateway has to read that shape and
+ * leave every other key of the file of the machine as it was.
+ */
 
 const OPENCODE_V2_BEFORE = [
   "{",

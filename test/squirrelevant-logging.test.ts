@@ -16,24 +16,10 @@ import { fileURLToPath } from "node:url"
 import { closeLogger, createSquirrelevantLogger, setLogger } from "../src/logging/logger.js"
 import { reportNote } from "../src/logging/output.js"
 import { SquirrelevantServer } from "../src/server.js"
-import { buildConfig, callGateway, startFakeNextHop } from "./helpers.js"
+import { archiveLines, buildConfig, callGateway, startFakeNextHop } from "./helpers.js"
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const CLI_ENTRY = join(PACKAGE_ROOT, "dist", "src", "cli.js")
-
-/** The lines of the archive files of a folder, the summary of the run left aside. */
-function archiveLines(dir: string): string[] {
-  const files: string[] = []
-  const walk = (path: string): void => {
-    for (const entry of readdirSync(path, { withFileTypes: true })) {
-      const full = join(path, entry.name)
-      if (entry.isDirectory()) walk(full)
-      else if (entry.name.endsWith(".log") && !entry.name.endsWith("_csummary.log")) files.push(full)
-    }
-  }
-  walk(dir)
-  return files.flatMap((file) => readFileSync(file, "utf8").split("\n"))
-}
 
 /** The line of the archive that carries the given level. */
 function errorLine(dir: string): string {

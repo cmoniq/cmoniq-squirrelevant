@@ -5,7 +5,7 @@
 Cache-aware context pruning proxy for AI coding agents (OpenAI-compatible and Anthropic APIs), running on 127.0.0.1. Enters transparent byte-for-byte passthrough whenever `config.switch` is `false`, `CMONIQ_DISABLED=1`, or `cmoniq-tools.json` disables Cmoniq globally or `tools.squirrelevant`.
 
 ## Entry points
-- [README](README.md): Overview, the claim, gateway routes (`/v1/chat/completions`, `/v1/messages`, `/recall/<id>`) and companion tools.
+- [README](README.md): Overview, the claim, gateway routes (`/v1/chat/completions`, `/v1/messages`, `/recall/<id>`, `/health`) and companion tools.
 - [Quickstart guide](docs/quickstart.md): 5-minute install, copy-paste agent setup prompt, tuning recipe, recall, and clean uninstall.
 - [Technical reference](docs/reference.md): Complete CLI flags, exit codes, JSON schema, cache-epoch math, structured log events, systemd unit, and TypeScript API.
 - [Install skill](skills/install-squirrelevant/SKILL.md): Self-contained bootstrap procedure for install, `init`, `doctor`, `update`, and `uninstall`.

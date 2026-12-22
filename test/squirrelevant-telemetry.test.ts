@@ -1,10 +1,10 @@
 /**
- * Slice 1 live cache & token telemetry and fallback session key tests (SRQ-SRT-010).
+ * The tokens of an answer and the session of a call — the tests of the row SRQ-SRT-010.
  *
- * Covers deterministic fallback session hashing, JSON and SSE usage extraction across
- * OpenAI/OpenRouter/MiniMax and Anthropic shapes (including split UTF-8 chunk boundaries),
- * and an end-to-end live `squirrelevant serve` test verifying byte-for-byte streaming and
- * archived log lines.
+ * The tests cover the session that a caller names nowhere, the counts of the answers of the
+ * two protocols in the shapes they have (a piece of JSON and a stream of events, with the
+ * pieces of a character split over two of them), and a run of the gateway that answers a
+ * caller byte for byte and writes the line of the run into the archive.
  */
 import test from "node:test"
 import assert from "node:assert/strict"

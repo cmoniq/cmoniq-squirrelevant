@@ -1,12 +1,15 @@
 /**
- * Machine paths that the gateway reads and writes (SRQ-HRN-121).
+ * The places of the machine that the gateway reads and writes (SRQ-HRN-121).
  *
- * Uses `@cmoniq/cmoniq-config` XDG roots (`xdgConfigHome`, `xdgStateHome`, `homeDir`) by default;
- * when `SQUIRRELEVANT_HOME` is explicitly set, all paths stay isolated beneath that root.
+ * The roots of the machine are the roots of `@cmoniq/cmoniq-config`, so that every tool of
+ * the ecosystem finds the same folders. A home that is named by `SQUIRRELEVANT_HOME` holds
+ * the files of the gateway alone, so that a test and a run of its own never touch the
+ * folders of the developer.
  */
 import { join } from "node:path"
 import { homeDir, xdgConfigHome, xdgStateHome } from "@cmoniq/cmoniq-config"
 
+/** The home that the environment names, when it names one. */
 function explicitHome(env: NodeJS.ProcessEnv = process.env): string | undefined {
   const named = env["SQUIRRELEVANT_HOME"]?.trim()
   return named !== undefined && named.length > 0 ? named : undefined

@@ -1,23 +1,25 @@
 /**
- * Idempotent update of squirrelevant on a machine.
+ * The refresh of the gateway on a machine (SRQ-SRT-013, SRQ-SRT-014).
  *
- * Refreshes consumer routing and the Cmoniq tools registry while preserving the user's
- * existing gateway config and original upstream backup.
+ * The refresh puts the address of the gateway in front of the consumers again, writes the
+ * skills of the package and the entry of the gateway in the registry of the tools of the
+ * machine. The configuration that the developer tuned and the backup of the upstream stay
+ * as they are: a refresh is not a new installation.
  */
 import { existsSync } from "node:fs"
 import { loadConfig } from "../config.js"
 import type { IdeSelection } from "./consumers.js"
 import { runInit, type ChangedRoute, type SkippedRoute } from "./init.js"
 
-/** Inputs for updating an existing squirrelevant installation. */
+/** What the refresh of the gateway needs to know. */
 export interface UpdateOptions {
-  /** Path to the gateway configuration file. */
+  /** The file of the configuration of the gateway. */
   readonly configPath: string
-  /** Consumer filter to refresh routing for. */
+  /** The consumers whose address is refreshed. */
   readonly ide: IdeSelection
 }
 
-/** Result of refreshing an existing squirrelevant installation. */
+/** What the refresh of the gateway has done. */
 export interface UpdateResult {
   readonly configPath: string
   readonly port: number
@@ -30,13 +32,14 @@ export interface UpdateResult {
   readonly skillsWritten: readonly string[]
 }
 
-/** Outcome of running `squirrelevant update`. */
+/** The answer of the refresh of the gateway. */
 export type UpdateOutcome = { readonly ok: true; readonly result: UpdateResult } | { readonly ok: false; readonly reason: string }
 
 /**
- * Refresh an existing squirrelevant installation without overwriting user-tuned configuration.
+ * Refreshes the gateway of a machine that is installed already.
  *
- * Refuses when the machine is not yet initialized so callers run `squirrelevant init --yes` first.
+ * A machine that is not installed has no configuration to refresh: the command says so and
+ * names the installation that is missing.
  */
 export function runUpdate(options: UpdateOptions): UpdateOutcome {
   if (!existsSync(options.configPath)) {

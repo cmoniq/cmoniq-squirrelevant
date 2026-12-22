@@ -1,14 +1,16 @@
 import { StringDecoder } from "node:string_decoder"
 
 /**
- * Passive, zero-latency upstream token and cache-usage extractor (SRQ-SRT-010).
+ * The tokens of an answer of the next hop (SRQ-SRT-010).
  *
- * Inspects upstream JSON and SSE response bytes as they stream past the gateway without
- * delaying or modifying the forwarded response. Supports OpenAI `/v1/chat/completions`
- * (including OpenRouter and MiniMax variants) and Anthropic `/v1/messages`.
+ * The gateway reads the bytes of the answer as they pass by and counts the tokens in them;
+ * it does not hold the answer and does not wait for it, so the answer of the next hop
+ * reaches the caller as it came and as fast as it came. The counts of the two protocols
+ * are read in the shapes they have: the block `usage` of OpenAI and of Anthropic, and the
+ * block `usage` of the message of Anthropic in a stream.
  */
 
-/** Token and prompt-cache counts observed from an upstream provider answer. */
+/** The tokens of an answer of the next hop, as the gateway counted them. */
 export interface TokenUsage {
   readonly tokens_in: number | null
   readonly tokens_out: number | null
@@ -16,7 +18,7 @@ export interface TokenUsage {
   readonly cache_write_tokens: number | null
 }
 
-/** Empty usage when no upstream usage block was observed (e.g. refused or failed calls). */
+/** The tokens of an answer that the gateway did not count. */
 export const EMPTY_TOKEN_USAGE: TokenUsage = {
   tokens_in: null,
   tokens_out: null,
@@ -24,11 +26,16 @@ export const EMPTY_TOKEN_USAGE: TokenUsage = {
   cache_write_tokens: null,
 }
 
-/** Bound buffered JSON/line bytes so malformed or huge upstream answers cannot exhaust memory. */
+/**
+ * The number of bytes that the tap of an answer may hold.
+ *
+ * An answer of the next hop that is broken or that is huge must not fill the memory of the
+ * gateway: the tap gives up and the answer of the call carries no counts.
+ */
 const MAX_JSON_TAP_BYTES = 2 * 1024 * 1024
 const MAX_SSE_LINE_BYTES = 256 * 1024
 
-/** Mutable accumulator merged across SSE events (e.g. Anthropic message_start + message_delta). */
+/** The counts of a stream, as the events of the stream add up to them. */
 interface MutableUsage {
   tokens_in: number | null
   tokens_out: number | null
@@ -36,15 +43,15 @@ interface MutableUsage {
   cache_write_tokens: number | null
 }
 
-/** Passive stream tap bound to one upstream HTTP response. */
+/** The tap that reads the tokens out of the answer of the next hop. */
 export interface UsageTap {
-  /** Feed one raw byte chunk as it passes to the caller. */
+  /** Reads the bytes of the answer as they pass by. */
   push(chunk: Buffer): void
-  /** Finalize any trailing buffer and return the merged usage counts. */
+  /** Reads the rest of the answer and gives the counts of all of it. */
   finish(): TokenUsage
 }
 
-/** Create a usage tap matching the upstream response's content-type. */
+/** The tap that reads the answer of the next hop, as the kind of the answer demands it. */
 export function createUsageTap(contentType: string | null): UsageTap {
   const lower = (contentType ?? "").toLowerCase()
   if (lower.includes("text/event-stream")) return createSseUsageTap()
@@ -52,14 +59,14 @@ export function createUsageTap(contentType: string | null): UsageTap {
   return { push: () => undefined, finish: () => EMPTY_TOKEN_USAGE }
 }
 
-/** Extract usage fields from a parsed OpenAI or Anthropic response/event object. */
+/** The tokens of an answer that has been read, as the answer names them. */
 export function extractUsageFromPayload(payload: unknown): TokenUsage {
   const acc = emptyMutable()
   mergePayloadUsage(acc, payload)
   return freezeUsage(acc)
 }
 
-/** Tap a non-streaming JSON response without altering forwarded bytes. */
+/** The tap of an answer that comes as one piece of JSON. */
 function createJsonUsageTap(): UsageTap {
   const chunks: Buffer[] = []
   let size = 0
@@ -88,7 +95,7 @@ function createJsonUsageTap(): UsageTap {
   }
 }
 
-/** Tap an SSE stream line-by-line across arbitrary TCP chunk and UTF-8 boundaries. */
+/** The tap of an answer that comes as a stream of events. */
 function createSseUsageTap(): UsageTap {
   const acc = emptyMutable()
   const decoder = new StringDecoder("utf8")
@@ -103,7 +110,7 @@ function createSseUsageTap(): UsageTap {
     try {
       mergePayloadUsage(acc, JSON.parse(data) as unknown)
     } catch {
-      // Ignore non-JSON data lines without interfering with the forwarded stream.
+      // A line that is not JSON is not a count: the answer of the next hop travels on.
     }
   }
 
@@ -145,7 +152,7 @@ function createSseUsageTap(): UsageTap {
   }
 }
 
-/** Merge usage from top-level `usage` and Anthropic SSE `message.usage` blocks. */
+/** The counts of an answer, read out of the blocks of usage that it carries. */
 function mergePayloadUsage(acc: MutableUsage, payload: unknown): void {
   if (!isRecord(payload)) return
   if (isRecord(payload.message) && isRecord(payload.message.usage)) {
@@ -156,7 +163,12 @@ function mergePayloadUsage(acc: MutableUsage, payload: unknown): void {
   }
 }
 
-/** Merge OpenAI, OpenRouter, MiniMax, and Anthropic usage keys into the running total. */
+/**
+ * The counts of an answer, read out of the names that the providers give them.
+ *
+ * The providers name the same counts differently, so every name that a provider uses is
+ * read, and the count of the provider that answers is the one that is taken.
+ */
 function mergeUsageObject(acc: MutableUsage, usage: Record<string, unknown>): void {
   const details = isRecord(usage.prompt_tokens_details) ? usage.prompt_tokens_details : undefined
 
@@ -182,6 +194,7 @@ function mergeUsageObject(acc: MutableUsage, usage: Record<string, unknown>): vo
   if (cacheWrite !== null) acc.cache_write_tokens = cacheWrite
 }
 
+/** The first of the values that is a number, when one of them is. */
 function firstFinite(...values: readonly unknown[]): number | null {
   for (const value of values) {
     if (typeof value === "number" && Number.isFinite(value)) return value
@@ -189,10 +202,12 @@ function firstFinite(...values: readonly unknown[]): number | null {
   return null
 }
 
+/** The counts of a stream that nothing has been counted for yet. */
 function emptyMutable(): MutableUsage {
   return { tokens_in: null, tokens_out: null, cache_read_tokens: null, cache_write_tokens: null }
 }
 
+/** The counts of a stream, as the caller of the tap receives them. */
 function freezeUsage(acc: MutableUsage): TokenUsage {
   return {
     tokens_in: acc.tokens_in,
@@ -202,6 +217,7 @@ function freezeUsage(acc: MutableUsage): TokenUsage {
   }
 }
 
+/** Tells whether a value is an object that carries named fields. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }

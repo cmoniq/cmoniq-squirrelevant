@@ -1,5 +1,8 @@
 /**
- * Tests for `squirrelevant update` and `squirrelevant uninstall --purge` (SRQ-SRT-013..015).
+ * The refresh of the gateway and its removal — the tests of the rows SRQ-SRT-013, SRQ-SRT-014
+ * and SRQ-SRT-015.
+ *
+ * The tests speak to the built command line as a developer does, on a machine of their own.
  */
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"

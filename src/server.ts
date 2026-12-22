@@ -49,7 +49,7 @@ export const CALL_FIELDS = [
 /** The path of the route that gives back what the control cut. */
 export const RECALL_PATH = "/recall"
 
-/** The path of the liveness check route (GET 200 JSON, no model-call outcome log). */
+/** The path of the route that tells whether the gateway is alive. */
 export const HEALTH_PATH = "/health"
 
 export interface ServerDependencies {
@@ -186,7 +186,12 @@ export class SquirrelevantServer {
     call.end("answered", { message: "the next hop answered the call" })
   }
 
-  /** Answers liveness probes on GET /health without recording a model-call outcome or WARN. */
+  /**
+   * Answers the liveness probe of the gateway.
+   *
+   * The probe is not a model call: it writes no outcome line and no warning, so that a
+   * watcher that asks every few seconds does not fill the archive of the run.
+   */
   private answerHealth(request: IncomingMessage, response: ServerResponse): void {
     if (request.method !== "GET") {
       const message = healthMethodRefusal(request.method ?? "", HEALTH_PATH)

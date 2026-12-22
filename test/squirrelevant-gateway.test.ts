@@ -5,13 +5,16 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { after, test } from "node:test"
 import { ConfigHolder } from "../src/config.js"
+import { closeLogger, createSquirrelevantLogger, setLogger } from "../src/logging/logger.js"
 import { SquirrelevantServer } from "../src/server.js"
 import {
   CALLER_KEY,
+  archiveLines,
   buildConfig,
   countCalls,
   callGateway,
   startFakeNextHop,
+  useQuietLogger,
   waitFor,
   writeConfigFile,
   type FakeNextHop,
@@ -311,11 +314,16 @@ test("TST-SRT-008: named upstream prefixes route to their upstream while strippi
 })
 
 test("GET /health answers 200 ok JSON without writing a WARN refusal, and non-GET is 405", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "squirrelevant-health-"))
   const gateway = new SquirrelevantServer({
     config: () => buildConfig({ switch: true }),
+    // The registry of the machine is never read by a test: the tools file of the test is the
+    // one the toggle looks at, and it names no tool that is turned off.
+    env: { CMONIQ_TOOLS_FILE: join(dir, "cmoniq-tools.json") },
   })
   const port = await gateway.listen(0)
   try {
+    setLogger(createSquirrelevantLogger({ dir, env: {} }))
     const ok = await fetch(`http://127.0.0.1:${port}/health`)
     if (ok.status !== 200) throw new Error(`GET /health answered with ${ok.status}`)
     const body = (await ok.json()) as {
@@ -332,9 +340,35 @@ test("GET /health answers 200 ok JSON without writing a WARN refusal, and non-GE
       throw new Error(`missing switch or uptime in /health payload: ${JSON.stringify(body)}`)
     }
 
+    // The probe is not a model call: the archive of the run holds no line for it.
+    const afterProbe = archiveLines(dir).join("\n")
+    if (afterProbe.includes("| WARN")) {
+      throw new Error(`the probe of the gateway wrote a warning: ${afterProbe}`)
+    }
+    if (afterProbe.includes("event=squirrelevant.call.")) {
+      throw new Error(`the probe of the gateway wrote the outcome of a model call: ${afterProbe}`)
+    }
+
     const post = await fetch(`http://127.0.0.1:${port}/health`, { method: "POST" })
     if (post.status !== 405) throw new Error(`POST /health answered with ${post.status}`)
+
+    // The refusal of another method is a line of the archive of the run: the archive is
+    // written, so the silence of the probe above is the silence of the probe and not the
+    // silence of a logger that writes nothing.
+    const afterRefusal = archiveLines(dir).join("\n")
+    if (!afterRefusal.includes("event=squirrelevant.health.refused")) {
+      throw new Error(`the refusal of the probe is not in the archive: ${afterRefusal}`)
+    }
+    if (afterRefusal.includes("| WARN")) {
+      throw new Error(`the probe of the gateway wrote a warning: ${afterRefusal}`)
+    }
+    if (afterRefusal.includes("event=squirrelevant.call.")) {
+      throw new Error(`the probe of the gateway wrote the outcome of a model call: ${afterRefusal}`)
+    }
   } finally {
+    closeLogger()
+    useQuietLogger()
     await gateway.close()
+    rmSync(dir, { recursive: true, force: true })
   }
 })

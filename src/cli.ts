@@ -11,7 +11,7 @@ import {
 } from "./cli-levels.js"
 import { closeLogger } from "./logging/logger.js"
 import { printResult, reportNote, reportRefusal } from "./logging/output.js"
-import { RecallStore } from "./recall-store.js"
+import { RecallStore, sweepRecallStore } from "./recall-store.js"
 import { runDoctorCommand, runInitCommand, runUninstallCommand, runUpdateCommand } from "./lifecycle/cli-lifecycle.js"
 import {
   configRefusal,
@@ -310,13 +310,11 @@ async function serve(configPath: string, config: SquirrelevantConfig): Promise<n
     process.once("SIGTERM", stop)
   })
   printResult(`squirrelevant listens on 127.0.0.1:${port}`)
-  // Run an initial non-blocking sweep so expired recall files left from previous runs do not linger.
+  // The store of the recall is swept before the first call arrives: the files of the cuts
+  // that are older than the time the configuration sets do not wait for the next write.
   setImmediate(() => {
-    try {
-      new RecallStore(holder.config.storePath, holder.config.retentionSeconds).pruneExpired()
-    } catch {
-      // Non-fatal: subsequent writes retry on the regular sweep interval.
-    }
+    const config = holder.config
+    sweepRecallStore(config.storePath, config.retentionSeconds)
   })
   reportNote("the gateway serves on the loopback interface", "squirrelevant.serve.started", {
     port,

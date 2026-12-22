@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -29,7 +29,30 @@ export const scratch = mkdtempSync(join(tmpdir(), "squirrelevant-test-"))
  * lines of the gateway do not stand between the output of the tests and the output of the
  * test runner.
  */
-setLogger(createLogger({ name: "squirrelevant", console: false, file: false, env: {} }))
+export function useQuietLogger(): void {
+  setLogger(createLogger({ name: "squirrelevant", console: false, file: false, env: {} }))
+}
+
+useQuietLogger()
+
+/**
+ * The lines of the archive files of a folder.
+ *
+ * The archive of a run is a file per run in the folder of the logs; the summary of the run
+ * is left aside, because it holds the numbers of the run and not its lines.
+ */
+export function archiveLines(dir: string): string[] {
+  const files: string[] = []
+  const walk = (path: string): void => {
+    for (const entry of readdirSync(path, { withFileTypes: true })) {
+      const full = join(path, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else if (entry.name.endsWith(".log") && !entry.name.endsWith("_csummary.log")) files.push(full)
+    }
+  }
+  walk(dir)
+  return files.flatMap((file) => readFileSync(file, "utf8").split("\n"))
+}
 
 /** The place where the store of what the control cut is written by the tests. */
 export const scratchStorePath = join(scratch, "recall")
