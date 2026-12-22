@@ -10,8 +10,25 @@
  * restart of the gateway without a database.
  */
 
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+
+/** Default minimum interval between proactive expiry and cap sweeps on put(). */
+export const DEFAULT_PRUNE_INTERVAL_MS = 10 * 60 * 1000
+
+/** Default maximum number of recall entries retained on disk (0 disables the cap). */
+export const DEFAULT_MAX_RECALL_FILES = 10_000
+
+/** Last prune timestamp per store directory so per-request RecallStore instances stay throttled. */
+const LAST_PRUNE_BY_DIR = new Map<string, number>()
+
+/** Optional tuning knobs for recall store retention hygiene. */
+export interface RecallStoreOptions {
+  /** Minimum interval between proactive sweeps triggered from put(). */
+  readonly pruneIntervalMs?: number
+  /** Upper bound on recall files kept in the store directory (0 disables the cap). */
+  readonly maxFiles?: number
+}
 
 /** What was cut, as the store keeps it. */
 export interface StoredCut {
@@ -28,10 +45,13 @@ export interface StoredCut {
 /**
  * The store of what the control cut.
  *
- * The store keeps what is cut for the time that the configuration sets; what is older
- * than that time is gone the next time that it is asked for.
+ * The store keeps what is cut for the time that the configuration sets; expired entries
+ * are evicted on read and proactively swept on write so disk usage stays bounded.
  */
 export class RecallStore {
+  private readonly pruneIntervalMs: number
+  private readonly maxFiles: number
+
   constructor(
     /** The directory of the store. */
     private readonly directory: string,
@@ -39,7 +59,11 @@ export class RecallStore {
     private readonly retentionSeconds: number,
     /** The clock of the store; the tests give their own. */
     private readonly now: () => number = () => Date.now(),
-  ) {}
+    options: RecallStoreOptions = {},
+  ) {
+    this.pruneIntervalMs = options.pruneIntervalMs ?? DEFAULT_PRUNE_INTERVAL_MS
+    this.maxFiles = options.maxFiles ?? DEFAULT_MAX_RECALL_FILES
+  }
 
   /**
    * Keeps what was cut under every id that its note names.
@@ -50,10 +74,79 @@ export class RecallStore {
   put(cut: { ids: readonly string[]; kind: StoredCut["kind"]; text: string }): void {
     mkdirSync(this.directory, { recursive: true })
     const storedAt = this.now()
+    const syntheticClock = Math.abs(storedAt - Date.now()) > 1000
     for (const id of cut.ids) {
+      const filePath = this.pathOf(id)
       const entry: StoredCut = { ids: cut.ids, kind: cut.kind, text: cut.text, storedAt }
-      writeFileSync(this.pathOf(id), JSON.stringify(entry), "utf8")
+      writeFileSync(filePath, JSON.stringify(entry), "utf8")
+      if (syntheticClock) {
+        const stamp = new Date(storedAt)
+        utimesSync(filePath, stamp, stamp)
+      }
     }
+    if (this.pruneDue(storedAt)) {
+      this.pruneExpired()
+    }
+  }
+
+  /**
+   * Delete expired recall files and evict oldest entries above `maxFiles`.
+   *
+   * Uses file mtime so large directories prune in linear stat time without parsing every JSON file.
+   */
+  pruneExpired(): number {
+    const nowMs = this.now()
+    LAST_PRUNE_BY_DIR.set(this.directory, nowMs)
+    let names: string[]
+    try {
+      names = readdirSync(this.directory)
+    } catch {
+      return 0
+    }
+    const cutoff = nowMs - this.retentionSeconds * 1000
+    const surviving: { name: string; mtimeMs: number }[] = []
+    let removed = 0
+    for (const name of names) {
+      if (!name.endsWith(".json")) continue
+      const target = join(this.directory, name)
+      let mtimeMs: number
+      try {
+        mtimeMs = statSync(target).mtimeMs
+      } catch {
+        continue
+      }
+      if (mtimeMs < cutoff) {
+        try {
+          unlinkSync(target)
+          removed += 1
+        } catch {
+          // Concurrent deletion is benign.
+        }
+      } else {
+        surviving.push({ name, mtimeMs })
+      }
+    }
+    if (this.maxFiles > 0 && surviving.length > this.maxFiles) {
+      surviving.sort((a, b) => a.mtimeMs - b.mtimeMs || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      const excess = surviving.length - this.maxFiles
+      for (let i = 0; i < excess; i += 1) {
+        try {
+          unlinkSync(join(this.directory, surviving[i]!.name))
+          removed += 1
+        } catch {
+          // Concurrent deletion is benign.
+        }
+      }
+    }
+    return removed
+  }
+
+  /** Whether enough time has passed since the last sweep of this store directory. */
+  private pruneDue(nowMs: number): boolean {
+    if (this.pruneIntervalMs <= 0) return true
+    const last = LAST_PRUNE_BY_DIR.get(this.directory)
+    if (last === undefined) return true
+    return nowMs - last >= this.pruneIntervalMs
   }
 
   /**

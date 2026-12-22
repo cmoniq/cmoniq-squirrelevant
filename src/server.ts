@@ -15,6 +15,7 @@ import { headerSessionOf, resolveSessionKey } from "./session-key.js"
 import { createUsageTap, EMPTY_TOKEN_USAGE, type TokenUsage } from "./usage-tap.js"
 import {
   bodyRefusal,
+  healthMethodRefusal,
   methodRefusal,
   missingRecallRouteRefusal,
   nextHopRefusal,
@@ -46,6 +47,9 @@ export const CALL_FIELDS = [
 
 /** The path of the route that gives back what the control cut. */
 export const RECALL_PATH = "/recall"
+
+/** The path of the liveness check route (GET 200 JSON, no model-call outcome log). */
+export const HEALTH_PATH = "/health"
 
 export interface ServerDependencies {
   /** The configuration as it is now; the switch of the developer is read from here. */
@@ -109,6 +113,10 @@ export class SquirrelevantServer {
    */
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const path = (request.url ?? "/").split("?")[0]
+    if (path === HEALTH_PATH) {
+      this.answerHealth(request, response)
+      return
+    }
     if (path === RECALL_PATH || path.startsWith(`${RECALL_PATH}/`)) {
       this.answerRecall(path, request, response)
       return
@@ -172,6 +180,24 @@ export class SquirrelevantServer {
     const usage = await writeAnswer(response, outcome.response, outcome.release, path)
     call.set({ ...usage, status: outcome.response.status })
     call.end("answered", { message: "the next hop answered the call" })
+  }
+
+  /** Answers liveness probes on GET /health without recording a model-call outcome or WARN. */
+  private answerHealth(request: IncomingMessage, response: ServerResponse): void {
+    if (request.method !== "GET") {
+      const message = healthMethodRefusal(request.method ?? "", HEALTH_PATH)
+      reportRefusal(message, "squirrelevant.health.refused")
+      answerJson(response, 405, { error: { kind: "method_not_allowed", message } })
+      return
+    }
+    const config = this.dependencies.config()
+    answerJson(response, 200, {
+      ok: true,
+      status: "ok",
+      service: "squirrelevant",
+      switched: config.switch,
+      uptimeSeconds: this.uptimeSeconds,
+    })
   }
 
   /**

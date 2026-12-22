@@ -25,6 +25,7 @@ The gateway binds exclusively to loopback (`127.0.0.1`). Requests exceeding **16
 | `POST /v1/chat/completions` | Forwards OpenAI-compatible chat completion calls to the configured next hop after context control |
 | `POST /v1/messages` | Forwards Anthropic Messages API calls to the configured next hop after context control |
 | `GET /recall/<id>` | Returns the original text stored under `<id>` from the local recall store |
+| `GET /health` | Returns `200` JSON liveness status (`{ ok, status, service, switched, uptimeSeconds }`) without logging a model-call outcome |
 
 ---
 
@@ -174,7 +175,7 @@ Unknown tools are left untouched. Replaced results leave a short note naming the
 
 ## Recall Store
 
-Every pruned block is written to `storePath` under its recall ID and can be retrieved via `squirrelevant recall <id>` or `GET /recall/<id>`. Entries older than `retentionSeconds` expire and are pruned; requesting an unknown or expired ID fails with exit code `1` (or HTTP `404`).
+Every pruned block is written to `storePath` under its recall ID and can be retrieved via `squirrelevant recall <id>` or `GET /recall/<id>`. Entries older than `retentionSeconds` expire and are pruned on read as well as proactively swept on startup and writes (capped at 10,000 files oldest-first); requesting an unknown or expired ID fails with exit code `1` (or HTTP `404`).
 
 ---
 

@@ -30,7 +30,7 @@
 - **Why** — Waits for the cache to pay off · Nothing is ever lost · Reversible setup · Live, fail-safe config → [more](#why-squirrelevant)
 - **Better with** — <img src="./assets/companions/rizzstructions.svg" alt="" width="20" height="20" align="absmiddle" /> rizzstructions · <img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" /> rattorney → [gains](#better-with-cmoniq)
 - **Start** — `npm install -g @cmoniq/cmoniq-squirrelevant` then `squirrelevant init --yes` → [Get Started](#get-started)
-- **Surface** — `POST /v1/chat/completions` · `POST /v1/messages` · `GET /recall/<id>` → [Gateway Surface](#gateway-surface)
+- **Surface** — `POST /v1/chat/completions` · `POST /v1/messages` · `GET /recall/<id>` · `GET /health` → [Gateway Surface](#gateway-surface)
 <!-- /generated -->
 
 <p align="center">
@@ -108,13 +108,14 @@ squirrelevant doctor --json                   # 4. Verify routing, self-loop gua
 
 ## Gateway Surface
 
-squirrelevant exposes three loopback routes and refuses everything else (as well as bodies over 16&nbsp;MiB):
+squirrelevant exposes four loopback routes and refuses everything else (as well as bodies over 16&nbsp;MiB):
 
 | Route | Purpose |
 | :--- | :--- |
 | `POST /v1/chat/completions` | OpenAI-compatible chat completions (direct providers or upstream proxies) |
 | `POST /v1/messages` | Anthropic Messages API (Claude Code and Anthropic SDK callers) |
 | `GET /recall/<id>` | Returns the exact text removed under `<id>` from the local recall store |
+| `GET /health` | Returns `200` JSON liveness status without emitting a model-call warning |
 
 <details>
 <summary><strong>How the two pruning layers and the cache-aware epoch work</strong></summary>

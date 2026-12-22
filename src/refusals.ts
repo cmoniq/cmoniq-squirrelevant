@@ -93,7 +93,7 @@ export function routeRefusal(path: string): string {
   return [
     "REFUSED: the gateway serves no route at that path.",
     `The path of the call was: ${asOneLine(path)}`,
-    "The routes of the gateway: /v1/chat/completions, /v1/messages, /recall/<id>",
+    "The routes of the gateway: /v1/chat/completions, /v1/messages, /recall/<id>, /health",
     "The way out:",
     "  1. Send the call to one of them: curl -X POST http://127.0.0.1:<port>/v1/chat/completions",
   ].join("\n")
@@ -119,6 +119,17 @@ export function nextHopRefusal(reason: string, hop: string): string {
     "The way out:",
     "  1. Check that the next hop runs: curl -X POST <the next hop>/v1/chat/completions",
     "  2. Name another next hop in the configuration: the field nextHops of the configuration file",
+  ].join("\n")
+}
+
+/** The refusal of a health check asked with another method than GET. */
+export function healthMethodRefusal(method: string, path: string): string {
+  return [
+    "REFUSED: the health check of the gateway answers with GET.",
+    `The method of the call was: ${asOneLine(method)}`,
+    `The path of the call was: ${asOneLine(path)}`,
+    "The way out:",
+    "  1. Ask for it with GET: curl http://127.0.0.1:<port>/health",
   ].join("\n")
 }
 

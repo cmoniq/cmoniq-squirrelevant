@@ -100,6 +100,35 @@ test("TST-SRT-005: what was cut is gone when the configured time has passed", ()
   if (store.get("cmon-old")) throw new Error("what was cut is still there after the configured time")
 })
 
+test("TST-SRT-005: writing new cuts prunes expired entries and caps total recall files on disk", () => {
+  let clock = 1_700_000_000_000
+  const dir = join(scratch, "retention-prune")
+  const store = new RecallStore(dir, 60, () => clock, { pruneIntervalMs: 1000, maxFiles: 3 })
+
+  store.put({ ids: ["cmon-expired-1"], kind: "section", text: "old 1" })
+  store.put({ ids: ["cmon-expired-2"], kind: "section", text: "old 2" })
+
+  // Advance past retention window and prune interval: next put() must evict expired files without get().
+  clock += 65_000
+  store.put({ ids: ["cmon-fresh-1"], kind: "section", text: "fresh 1" })
+  const afterExpiry = store.ids().sort()
+  if (afterExpiry.join(",") !== "cmon-fresh-1") {
+    throw new Error(`expired files were not pruned on put(): ${afterExpiry.join(",")}`)
+  }
+
+  // Exceed maxFiles within retention window: oldest entries are evicted so the directory stays bounded.
+  clock += 2_000
+  store.put({ ids: ["cmon-fresh-2"], kind: "section", text: "fresh 2" })
+  clock += 2_000
+  store.put({ ids: ["cmon-fresh-3"], kind: "section", text: "fresh 3" })
+  clock += 2_000
+  store.put({ ids: ["cmon-fresh-4"], kind: "section", text: "fresh 4" })
+  const afterCap = store.ids().sort()
+  if (afterCap.length > 3 || !afterCap.includes("cmon-fresh-4")) {
+    throw new Error(`recall store did not enforce maxFiles=3: ${afterCap.join(",")}`)
+  }
+})
+
 test("TST-SRT-005: the command line gives back what was cut under the id of the note", async () => {
   const store = new RecallStore(scratchStorePath, 3600)
   store.put({ ids: ["cmon-cli-id"], kind: "area", text: "the text of the cut" })

@@ -303,6 +303,14 @@ async function serve(configPath: string, config: SquirrelevantConfig): Promise<n
     process.once("SIGTERM", stop)
   })
   printResult(`squirrelevant listens on 127.0.0.1:${port}`)
+  // Run an initial non-blocking sweep so expired recall files left from previous runs do not linger.
+  setImmediate(() => {
+    try {
+      new RecallStore(holder.config.storePath, holder.config.retentionSeconds).pruneExpired()
+    } catch {
+      // Non-fatal: subsequent writes retry on the regular sweep interval.
+    }
+  })
   reportNote("the gateway serves on the loopback interface", "squirrelevant.serve.started", {
     port,
     switch: config.switch,

@@ -309,3 +309,32 @@ test("TST-SRT-008: named upstream prefixes route to their upstream while strippi
   await anthropicHop.close()
   await minimaxHop.close()
 })
+
+test("GET /health answers 200 ok JSON without writing a WARN refusal, and non-GET is 405", async () => {
+  const gateway = new SquirrelevantServer({
+    config: () => buildConfig({ switch: true }),
+  })
+  const port = await gateway.listen(0)
+  try {
+    const ok = await fetch(`http://127.0.0.1:${port}/health`)
+    if (ok.status !== 200) throw new Error(`GET /health answered with ${ok.status}`)
+    const body = (await ok.json()) as {
+      ok?: boolean
+      status?: string
+      service?: string
+      switched?: boolean
+      uptimeSeconds?: number
+    }
+    if (body.ok !== true || body.status !== "ok" || body.service !== "squirrelevant") {
+      throw new Error(`unexpected /health payload: ${JSON.stringify(body)}`)
+    }
+    if (body.switched !== true || typeof body.uptimeSeconds !== "number") {
+      throw new Error(`missing switch or uptime in /health payload: ${JSON.stringify(body)}`)
+    }
+
+    const post = await fetch(`http://127.0.0.1:${port}/health`, { method: "POST" })
+    if (post.status !== 405) throw new Error(`POST /health answered with ${post.status}`)
+  } finally {
+    await gateway.close()
+  }
+})
