@@ -2,6 +2,17 @@
 
 All notable changes to `@cmoniq/cmoniq-squirrelevant` are documented in this file.
 
+## 0.2.3 - 2026-12-22
+
+### changed
+
+- ship verbatim FSL-1.1-ALv2 LICENSE (SRQ-HRN-116)
+
+### fixed
+
+- init writes the gateway address under the key Claude Code reads (SRQ-SRT-013)
+- support --version and -V in the squirrelevant CLI (SRQ-HRN-093)
+
 ## 0.2.2 - 2026-12-22
 
 ### Fixed
