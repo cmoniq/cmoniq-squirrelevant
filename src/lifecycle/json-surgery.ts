@@ -299,7 +299,8 @@ export function setJsonValue(text: string, path: readonly string[], value: strin
   if (ancestor.kind !== "object") {
     throw new Error(`the path ${path.join(".")} runs through a value that is not an object`)
   }
-  const nested = nestValue(path.slice(prefix), value)
+  // The name of the member is written below, so the nesting starts at the name after it.
+  const nested = nestValue(path.slice(prefix + 1), value)
   const memberText = `${JSON.stringify(path[prefix] ?? "")}: ${nested}`
   if (ancestor.members.length > 0) {
     const last = ancestor.members[ancestor.members.length - 1]!
