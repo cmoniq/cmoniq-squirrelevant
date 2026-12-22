@@ -10,7 +10,7 @@
 <p align="center"><strong>Long agent sessions stay lean and cache-friendly — and nothing that is cut is ever lost.</strong></p>
 
 <p align="center">
-  <img src="./assets/badges.svg" alt="FSL-1.1-ALv2 · Node.js >= 22.19 · OpenAI and Anthropic · 100% Local" width="622" />
+  <img src="./assets/badges.svg" alt="Apache-2.0 · Node.js >= 22.19 · OpenAI and Anthropic · 100% Local" width="606" />
 </p>
 
 <p align="center">
@@ -138,7 +138,7 @@ squirrelevant exposes four loopback routes and refuses everything else (as well 
 ## License
 
 > [!NOTE]
-> Licensed under **Functional Source License 1.1 (`FSL-1.1-ALv2`)** — 100% readable source running locally on your machine, free for personal and internal work use, converting automatically to Apache-2.0 two years after each release.
+> Licensed under **Apache License 2.0 (`Apache-2.0`)** — free, local, open source software running on your machine.
 
 ---
 
