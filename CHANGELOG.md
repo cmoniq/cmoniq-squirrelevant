@@ -2,6 +2,20 @@
 
 All notable changes to `@cmoniq/cmoniq-squirrelevant` are documented in this file.
 
+## 0.3.0 - 2026-12-22
+
+### Added
+
+- Export `isSquirrelevantRuntimeEnabled` and `clearRuntimeToggleCache` for live mtime-cached evaluation of the global off-switch (`CMONIQ_DISABLED=1`, `enabled: false`) and per-tool toggle (`tools.squirrelevant.enabled: false`) in `cmoniq-tools.json`.
+- Bypass context pruning and forward requests transparently to the configured upstream whenever the runtime toggle disables squirrelevant, with `GET /health` and `GET /recall/<id>` remaining available and malformed manifests failing open.
+
+### Changed
+
+- Require `@cmoniq/cmoniq-config` `^0.3.0`.
+
+### Documentation
+
+- Document runtime off-switch passthrough behavior and toggle precedence in `docs/reference.md` and `llms.txt`.
 ## 0.2.3 - 2026-12-22
 
 ### changed
