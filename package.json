@@ -25,6 +25,7 @@
   },
   "files": [
     "dist/src",
+    "LICENSE",
     "README.md",
     "llms.txt",
     "docs",
