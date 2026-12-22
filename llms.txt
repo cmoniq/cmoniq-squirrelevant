@@ -9,6 +9,7 @@ Cache-aware context pruning proxy for AI coding agents (OpenAI-compatible and An
 - [Quickstart guide](docs/quickstart.md): 5-minute install, copy-paste agent setup prompt, tuning recipe, recall, and clean uninstall.
 - [Technical reference](docs/reference.md): Complete CLI flags, exit codes, JSON schema, cache-epoch math, structured log events, systemd unit, and TypeScript API.
 - [Install skill](skills/install-squirrelevant/SKILL.md): Self-contained bootstrap procedure for install, `init`, `doctor`, `update`, and `uninstall`.
+- [Architecture diagram spec](assets/architecture.json): Machine-readable flow topology (coding agent, loopback proxy stages, model providers, local recall store).
 
 ## Agent CLI commands
 - `squirrelevant init --yes --json`: Chain existing IDE upstreams through the local proxy with a reversible backup, install bundled skills, and turn cuts on.

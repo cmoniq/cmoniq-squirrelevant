@@ -14,6 +14,12 @@
 </p>
 
 <p align="center">
+  <a href="https://www.npmjs.com/package/@cmoniq/cmoniq-squirrelevant"><img src="https://img.shields.io/npm/v/%40cmoniq%2Fcmoniq-squirrelevant?style=flat-square&amp;color=0EB39C&amp;label=npm" alt="npm version" /></a>
+  &nbsp;
+  <a href="https://github.com/cmoniq/cmoniq-squirrelevant/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/cmoniq/cmoniq-squirrelevant/ci.yml?branch=main&amp;style=flat-square&amp;label=CI" alt="CI status" /></a>
+</p>
+
+<p align="center">
   <a href="docs/quickstart.md"><strong>Quickstart</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="docs/reference.md"><strong>Technical Reference</strong></a>
@@ -33,6 +39,7 @@
 - **Surface** — `POST /v1/chat/completions` · `POST /v1/messages` · `GET /recall/<id>` · `GET /health` → [Gateway Surface](#gateway-surface)
 <!-- /generated -->
 
+<!-- diagram-spec: ./assets/architecture.json -->
 <p align="center">
   <img src="./assets/architecture.svg" alt="Coding Agent -> squirrelevant Loopback Proxy (Cache-Aware Hold + Local Recall Store) -> OpenAI / Anthropic" width="840" />
 </p>

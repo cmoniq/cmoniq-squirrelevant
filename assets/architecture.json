@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "theme": "ligne-claire",
+  "title": "squirrelevant Proxy Architecture",
+  "subtitle": "Loopback-only cache-aware pruning between your coding agent and model providers",
+  "ariaLabel": "squirrelevant architecture: Coding Agent forwards to the squirrelevant loopback proxy for cache-aware pruning and local recall, then upstream to OpenAI or Anthropic",
+  "footer": {
+    "label": "Local Recall Store",
+    "detail": "GET /recall/<id> · squirrelevant recall <id>",
+    "accent": "amber"
+  },
+  "archetype": "flow",
+  "inputs": [
+    {
+      "badge": "CALLER",
+      "title": "AI Coding Agent",
+      "lines": [
+        "OpenCode · Claude Code",
+        "or any compatible SDK"
+      ],
+      "accent": "cobalt"
+    }
+  ],
+  "stages": [
+    {
+      "title": "squirrelevant",
+      "subtitle": "127.0.0.1:8792 (loopback only)",
+      "items": [
+        {
+          "text": "1. Detect stale reads & aged bulky tool results",
+          "accent": "amber"
+        },
+        {
+          "text": "2. Hold cuts until cache flush breaks even",
+          "accent": "teal"
+        }
+      ],
+      "accent": "teal",
+      "iconTool": "squirrelevant"
+    }
+  ],
+  "outputs": [
+    {
+      "badge": "NEXT HOP",
+      "title": "Model Providers",
+      "lines": [
+        "/v1/chat/completions",
+        "/v1/messages"
+      ],
+      "accent": "emerald"
+    }
+  ],
+  "inLabel": "HTTP",
+  "outLabel": "LEAN"
+}
