@@ -2,6 +2,16 @@
 
 All notable changes to `@cmoniq/cmoniq-squirrelevant` are documented in this file.
 
+## 0.2.2 - 2026-12-22
+
+### Fixed
+
+- Add a `GET /health` endpoint and proactively prune expired entries in the recall store.
+
+### Documentation
+
+- Document `GET /health` and proactive recall-store pruning.
+
 ## 0.2.1 - 2026-12-22
 
 ### Fixed
