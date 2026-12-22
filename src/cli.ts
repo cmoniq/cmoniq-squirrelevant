@@ -34,7 +34,7 @@ const USAGE = [
   "  squirrelevant uninstall [--config <path>] [--remove-config] [--json]",
   "  squirrelevant doctor [--config <path>] [--json]",
   "  squirrelevant help                      print this text",
-  "  squirrelevant version                   print the version",
+  "  squirrelevant version | --version | -V  print the version",
 ].join("\n")
 
 /** The levels of the command line of the gateway. */
@@ -146,6 +146,10 @@ async function run(argv: string[]): Promise<number> {
   const rest = argv.slice(resolved.path.length)
   if (asksForUsage(rest)) {
     printResult(levelUsage("squirrelevant", resolved.path, resolved.level))
+    return 0
+  }
+  if (resolved.path.length === 0 && (rest.includes("--version") || rest.includes("-V"))) {
+    printResult(VERSION)
     return 0
   }
   const unknownFlag = unknownFlagOf(resolved.level, rest)

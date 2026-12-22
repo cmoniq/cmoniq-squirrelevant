@@ -20,6 +20,22 @@ const LEVELS: readonly (readonly string[])[] = [
   ["version"],
 ]
 
+test("squirrelevant prints the package version on --version and -V and exits 0", async () => {
+  const expected = (await runCli(["version"])).stdout.trim()
+  for (const flag of ["--version", "-V"]) {
+    const answer = await runCli([flag])
+    if (answer.code !== 0) {
+      throw new Error(`squirrelevant ${flag} exited with ${answer.code}: ${answer.stderr}`)
+    }
+    if (answer.stdout.trim() !== expected) {
+      throw new Error(`squirrelevant ${flag} printed ${answer.stdout.trim()}, expected ${expected}`)
+    }
+    if (answer.stderr !== "") {
+      throw new Error(`squirrelevant ${flag} wrote to stderr: ${answer.stderr}`)
+    }
+  }
+})
+
 test("TST-HRN-093: every level of the command line prints its own usage and does nothing else", async () => {
   for (const level of LEVELS) {
     for (const option of ["--help", "-h"]) {
