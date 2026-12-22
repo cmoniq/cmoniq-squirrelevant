@@ -2,6 +2,26 @@
 
 All notable changes to `@cmoniq/cmoniq-squirrelevant` are documented in this file.
 
+## 0.4.0 - 2026-12-22
+
+### Added
+
+- Add the `update` lifecycle command and `uninstall --purge` flag to match the uniform Cmoniq 4-command lifecycle.
+- Ship bundled `use-squirrelevant` skill delivery via `@cmoniq/cmoniq-rizzler` across lifecycle commands and ship the compiled `install-squirrelevant` bootstrap skill.
+
+### Changed
+
+- Resolve XDG configuration and state roots through `@cmoniq/cmoniq-config` (`^0.4.0`) and require `@cmoniq/cmoniq-rizzler` `^0.2.0`.
+- Relicense `@cmoniq/cmoniq-squirrelevant` from FSL-1.1-ALv2 to Apache-2.0, update package `homepage` to `https://cmoniq.eu/#tool-squirrelevant`, and add thin GitHub Actions CI workflow and live npm/CI badges.
+
+### Fixed
+
+- Support OpenCode V2 provider entries when wiring and checking IDE routing.
+
+### Documentation
+
+- Document `update`, `uninstall --purge`, bundled skill delivery, and declarative architecture diagram spec across `README.md`, `docs/quickstart.md`, `docs/reference.md`, and `llms.txt`.
+
 ## 0.3.0 - 2026-12-22
 
 ### Added
