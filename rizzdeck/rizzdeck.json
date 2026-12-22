@@ -70,6 +70,37 @@
           ]
         }
       ]
+    },
+    {
+      "id": "install-squirrelevant",
+      "license": "Apache-2.0",
+      "title": "Install squirrelevant",
+      "description": {
+        "base": "Install, initialize, verify, update, or uninstall @cmoniq/cmoniq-squirrelevant on a developer machine using non-interactive CLI commands with --json output."
+      },
+      "rizzplay": {
+        "always": false,
+        "priority": "normal",
+        "triggers": [
+          {
+            "promptMatches": "(install|setup|bootstrap|uninstall|upgrade).*\\bsquirrelevant\\b|\\bsquirrelevant\\b.*(install|init|uninstall|doctor)"
+          }
+        ],
+        "forms": {
+          "brief": "Install and verify @cmoniq/cmoniq-squirrelevant with --json lifecycle commands: verify Node >= 22.19, preview init, run squirrelevant init --yes --json, validate with check --json, start serve, verify with doctor --json, update via update --json, and remove cleanly with uninstall [--purge] --json.",
+          "nudge": "Use squirrelevant init --yes --json, doctor --json, update --json, and uninstall [--purge] --json."
+        }
+      },
+      "sections": [
+        {
+          "id": "bootstrap",
+          "slices": [
+            {
+              "file": "slices/install.md"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
