@@ -15,7 +15,7 @@
   "main": "./dist/src/index.js",
   "types": "./dist/src/index.d.ts",
   "bin": {
-    "squirrelevant": "./dist/src/cli.js"
+    "squirrelevant": "dist/src/cli.js"
   },
   "exports": {
     ".": {

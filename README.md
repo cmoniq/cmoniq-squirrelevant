@@ -10,7 +10,7 @@
 <p align="center"><strong>Long agent sessions stay lean and cache-friendly — and nothing that is cut is ever lost.</strong></p>
 
 <p align="center">
-  <img src="./assets/badges.svg" alt="FSL-1.1-ALv2 · Node.js >= 20 · OpenAI and Anthropic · 100% Local" width="600" />
+  <img src="./assets/badges.svg" alt="FSL-1.1-ALv2 · Node.js >= 22.19 · OpenAI and Anthropic · 100% Local" width="622" />
 </p>
 
 <p align="center">
@@ -89,7 +89,7 @@ npm install -g @cmoniq/cmoniq-rattorney
 
 </details>
 
-<sub>All Cmoniq tools: <a href="https://github.com/cmoniq">github.com/cmoniq</a></sub>
+<sub>All Cmoniq tools: <a href="https://cmoniq.eu">cmoniq.eu</a></sub>
 <!-- /generated -->
 
 ## Get Started
