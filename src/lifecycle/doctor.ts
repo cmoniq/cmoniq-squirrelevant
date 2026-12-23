@@ -13,6 +13,8 @@ import { detectRoutes } from "./consumers.js"
 import { isOwnLoopback, loopbackOrigin } from "./upstream-chain.js"
 import { TOOL_NAME, readToolEntry } from "./tools-registry.js"
 import { checkSquirrelevantSkills } from "./skills.js"
+import { readSquirrelevantTelemetryStatus } from "./telemetry.js"
+import type { TelemetryDoctorStatus } from "@cmoniq/cmoniq-config"
 
 /** The port of the gateway, when the configuration of the machine names none. */
 const FALLBACK_PORT = 8792
@@ -41,6 +43,8 @@ export interface DoctorResult {
   readonly configPath: string
   /** Whether every check found the machine as it should be. */
   readonly ok: boolean
+  /** Current opt-in telemetry and local check-in state (SRQ-SRT-018). */
+  readonly telemetry: TelemetryDoctorStatus
   /** The checks of the report. */
   readonly checks: readonly DoctorCheck[]
 }
@@ -61,6 +65,7 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
   return {
     configPath: options.configPath,
     ok: checks.every((check) => check.ok),
+    telemetry: readSquirrelevantTelemetryStatus(),
     checks,
   }
 }

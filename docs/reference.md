@@ -41,6 +41,10 @@ squirrelevant update [--config <path>] [--ide auto|opencode|claude-code|none] [-
                                                                        refresh consumer routing, bundled skills, and tools registry without overwriting config
 squirrelevant uninstall [--config <path>] [--purge] [--json]           restore prior IDE upstreams from backup, remove bundled skills, and remove tools registry entry (`--purge` also deletes config and recall store)
 squirrelevant doctor [--config <path>] [--json]                        verify config, loopback reachability, self-loop absence, recall store, IDE routing, tools registry, and bundled skills
+squirrelevant telemetry [status|preview|enable|mute|disable|reset-id] [--json]
+                                                                       inspect, preview, enable, mute, disable, or rotate optional anonymous telemetry (`dailyPulse` defaults to off)
+squirrelevant feedback [--rating 1-5] [--category <cat>] [--summary <text>] [--origin human|agent_assisted] [--dry-run|--send] [--json]
+                                                                       preview (default) or send redacted voluntary product feedback
 squirrelevant help                                                     print usage
 squirrelevant version                                                  print version
 ```

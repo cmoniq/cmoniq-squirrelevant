@@ -7,12 +7,17 @@ import {
   unknownFlagOf,
   unknownWordRefusal,
   valuesOf,
-  type LevelNode,
 } from "./cli-levels.js"
+import { LEVELS, USAGE } from "./cli-usage.js"
 import { closeLogger } from "./logging/logger.js"
 import { printResult, reportNote, reportRefusal } from "./logging/output.js"
 import { RecallStore, sweepRecallStore } from "./recall-store.js"
 import { runDoctorCommand, runInitCommand, runUninstallCommand, runUpdateCommand } from "./lifecycle/cli-lifecycle.js"
+import {
+  finalizeSquirrelevantCliTelemetry,
+  runSquirrelevantFeedbackCommand,
+  runSquirrelevantTelemetryCommand,
+} from "./lifecycle/telemetry.js"
 import {
   configRefusal,
   missingRecallIdRefusal,
@@ -23,103 +28,6 @@ import {
 import { SquirrelevantServer } from "./server.js"
 import { VERSION } from "./version.js"
 
-const USAGE = [
-  "squirrelevant - the gateway in front of the model providers and in front of quotapus",
-  "",
-  "Usage:",
-  "  squirrelevant serve [--config <path>]   serve the gateway on the loopback interface",
-  "  squirrelevant check [--config <path>] [--json]   check the configuration and print what it would do",
-  "  squirrelevant recall <id> [--config <path>] [--json]   print what the control cut under that id",
-  "  squirrelevant init [--config <path>] [--port <n>] [--upstream-openai <url>] [--upstream-anthropic <url>] [--ide auto|opencode|claude-code|none] [--yes] [--force] [--json]",
-  "  squirrelevant update [--config <path>] [--ide auto|opencode|claude-code|none] [--json]",
-  "  squirrelevant uninstall [--config <path>] [--purge] [--json]",
-  "  squirrelevant doctor [--config <path>] [--json]",
-  "  squirrelevant help                      print this text",
-  "  squirrelevant version | --version | -V  print the version",
-].join("\n")
-
-/** The levels of the command line of the gateway. */
-const LEVELS: LevelNode = {
-  name: "squirrelevant",
-  summary: "the gateway in front of the model providers and in front of quotapus",
-  usage: USAGE,
-  flags: [],
-  children: [
-    {
-      name: "serve",
-      summary: "serve the gateway on the loopback interface",
-      usage: "[--config <path>]",
-      flags: ["--config"],
-      children: [],
-    },
-    {
-      name: "check",
-      summary: "check the configuration and print what it would do",
-      usage: "[--config <path>] [--json]",
-      flags: ["--config", "--json"],
-      children: [],
-    },
-    {
-      name: "recall",
-      summary: "print what the control cut under an id",
-      usage: "<id> [--config <path>] [--json]",
-      flags: ["--config", "--json"],
-      children: [],
-    },
-    {
-      name: "init",
-      summary: "put the gateway in front of the model providers of this machine",
-      usage: "[--config <path>] [--port <n>] [--upstream-openai <url>] [--upstream-anthropic <url>] [--ide auto|opencode|claude-code|none] [--yes] [--force] [--json]",
-      flags: [
-        "--config",
-        "--port",
-        "--upstream-openai",
-        "--upstream-anthropic",
-        "--ide",
-        "--yes",
-        "--force",
-        "--json",
-      ],
-      children: [],
-    },
-    {
-      name: "update",
-      summary: "refresh consumer routing and tools registry for an existing gateway install",
-      usage: "[--config <path>] [--ide auto|opencode|claude-code|none] [--json]",
-      flags: ["--config", "--ide", "--json"],
-      children: [],
-    },
-    {
-      name: "uninstall",
-      summary: "take the gateway off this machine",
-      usage: "[--config <path>] [--purge] [--json]",
-      flags: ["--config", "--purge", "--json"],
-      children: [],
-    },
-    {
-      name: "doctor",
-      summary: "report the state of the gateway on this machine",
-      usage: "[--config <path>] [--json]",
-      flags: ["--config", "--json"],
-      children: [],
-    },
-    {
-      name: "help",
-      summary: "print the usage of the tool",
-      usage: "help",
-      flags: [],
-      children: [],
-    },
-    {
-      name: "version",
-      summary: "print the version",
-      usage: "version",
-      flags: [],
-      children: [],
-    },
-  ],
-}
-
 /**
  * Runs the command of the command line.
  *
@@ -128,9 +36,12 @@ const LEVELS: LevelNode = {
  * run is complete when the run is over.
  */
 async function main(argv: string[]): Promise<number> {
+  let exitCode = 1
   try {
-    return await run(argv)
+    exitCode = await run(argv)
+    return exitCode
   } finally {
+    finalizeSquirrelevantCliTelemetry(argv, exitCode)
     closeLogger()
   }
 }
@@ -182,6 +93,8 @@ async function run(argv: string[]): Promise<number> {
     printResult(VERSION)
     return 0
   }
+  if (command === "telemetry") return runSquirrelevantTelemetryCommand(argv.slice(1))
+  if (command === "feedback") return await runSquirrelevantFeedbackCommand(argv.slice(1))
 
   const configPath = configPathOf(argv, command)
   if (!configPath.ok) {
@@ -190,7 +103,7 @@ async function run(argv: string[]): Promise<number> {
   }
   if (command === "init") return runInitCommand(rest, configPath.path)
   if (command === "update") return runUpdateCommand(rest, configPath.path)
-  if (command === "uninstall") return runUninstallCommand(rest, configPath.path)
+  if (command === "uninstall") return await runUninstallCommand(rest, configPath.path)
   if (command === "doctor") return await runDoctorCommand(rest, configPath.path)
   if (command === "recall") {
     // The words of the recall are read before the configuration: a command line that names

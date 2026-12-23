@@ -11,6 +11,8 @@ import { runDoctor } from "./doctor.js"
 import { runInit, type InitResult } from "./init.js"
 import { runUninstall, type UninstallResult } from "./uninstall.js"
 import { runUpdate, type UpdateResult } from "./update.js"
+import { maybeDispatchSquirrelevantUninstallPulse } from "./telemetry.js"
+import { backupPathFor, readBackup } from "./upstream-backup.js"
 
 /** The event of a refusal of the lifecycle commands. */
 const REFUSED = "squirrelevant.lifecycle.refused"
@@ -79,13 +81,16 @@ export function runUpdateCommand(args: readonly string[], configPath: string): n
 }
 
 /** Runs the command that takes the gateway off this machine. */
-export function runUninstallCommand(args: readonly string[], configPath: string): number {
+export async function runUninstallCommand(args: readonly string[], configPath: string): Promise<number> {
   const read = readFlags(args)
   if (!read.ok) {
     reportRefusal(read.reason, USAGE_REFUSED)
     return 2
   }
   const flags = read.flags
+  if (readBackup(backupPathFor(configPath)) !== undefined) {
+    await maybeDispatchSquirrelevantUninstallPulse()
+  }
   const outcome = runUninstall({ configPath, purge: flags.purge })
   if (!outcome.ok) {
     reportRefusal(outcome.reason, REFUSED)
@@ -109,7 +114,7 @@ export async function runDoctorCommand(args: readonly string[], configPath: stri
   const flags = read.flags
   const result = await runDoctor({ configPath })
   printDocument(
-    { command: "doctor", ok: result.ok, configPath: result.configPath, checks: result.checks },
+    { command: "doctor", ok: result.ok, configPath: result.configPath, telemetry: result.telemetry, checks: result.checks },
     doctorLines(result),
     flags.json,
   )

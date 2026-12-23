@@ -7,18 +7,23 @@
  * skills of the developer.
  */
 import { existsSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import type { CmoniqPushFunction } from "@cmoniq/cmoniq-config"
 import {
   checkToolSkills,
   installToolSkills,
   loadRizzdeck,
+  pushRizzplay,
   removeToolSkills,
   validateRizzdeck,
+  type PushRizzplayOptions,
+  type PushRizzplayReport,
   type ToolCheckReport,
   type ToolInstallInput,
   type ToolRemoveReport,
 } from "@cmoniq/cmoniq-rizzler"
+import { configPath as defaultConfigPath } from "../paths.js"
 import type { IdeSelection } from "./consumers.js"
 import { TOOL_NAME } from "./tools-registry.js"
 
@@ -103,6 +108,26 @@ function loadBundledDeck(): { readonly deckFolder: string; readonly deck: Return
   return { deckFolder, deck }
 }
 
+/** Resolve the pushFunction record for `tools.squirrelevant` in `cmoniq-tools.json` (SRQ-SRT-017). */
+export function squirrelevantPushFunction(deckFolder: string): CmoniqPushFunction {
+  return { entry: resolve(deckFolder, "../dist/src/lifecycle/skills.js"), push: "pushSquirrelevantRizzplay" }
+}
+
+/** Rizzplay push function invoked by rizzstructions to refresh squirrelevant's compiled rizzplay (SRQ-SRT-017). */
+export function pushSquirrelevantRizzplay(options: PushRizzplayOptions = {}): PushRizzplayReport {
+  const deckFolder = squirrelevantDeckFolder()
+  const env = skillEnv(options.env ?? process.env)
+  const activeConfig = env["SQUIRRELEVANT_CONFIG"] ?? defaultConfigPath(env)
+  return pushRizzplay({
+    tool: TOOL_NAME,
+    ...(deckFolder === undefined ? {} : { deckFolder }),
+    configFiles: [activeConfig],
+    env,
+    dryRun: options.dryRun,
+    base: options.base,
+  })
+}
+
 /** Writes the skills of the package into the IDEs that the command line names. */
 export function deliverSquirrelevantSkills(options: {
   readonly configPath: string
@@ -116,6 +141,7 @@ export function deliverSquirrelevantSkills(options: {
     deck,
     deckFolder,
     configFiles: [options.configPath],
+    pushFunction: squirrelevantPushFunction(deckFolder),
     ...(ides === undefined ? {} : { ides }),
     env: skillEnv(options.env),
   })

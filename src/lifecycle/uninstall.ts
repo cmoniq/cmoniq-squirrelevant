@@ -14,6 +14,7 @@ import { removeJsonMember, replaceJsonValue } from "./json-surgery.js"
 import { backupPathFor, readBackup, type BackupRoute } from "./upstream-backup.js"
 import { TOOL_NAME, removeToolEntry, registryPath } from "./tools-registry.js"
 import { removeSquirrelevantSkills } from "./skills.js"
+import { clearSquirrelevantInstallIdIfLastPurged } from "./telemetry.js"
 
 /** What the removal was asked to do. */
 export interface UninstallOptions {
@@ -75,6 +76,9 @@ export function runUninstall(options: UninstallOptions): UninstallOutcome {
   const registryEntryRemoved = removeToolEntry(TOOL_NAME)
   rmSync(backupPath, { force: true })
   const { configRemoved, storeRemoved } = purgeGatewayData(options)
+  if (options.purge === true) {
+    clearSquirrelevantInstallIdIfLastPurged()
+  }
   return {
     ok: true,
     result: {

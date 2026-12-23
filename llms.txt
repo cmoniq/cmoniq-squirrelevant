@@ -18,6 +18,8 @@ Cache-aware context pruning proxy for AI coding agents (OpenAI-compatible and An
 - `squirrelevant check --json`: Validate configuration without starting the server.
 - `squirrelevant recall <id> --json`: Retrieve the exact original text of a cut block by ID.
 - `squirrelevant uninstall --json`: Restore prior IDE upstreams from backup, remove bundled skills, and unregister the tool.
+- `squirrelevant telemetry [status|preview|enable|mute|disable|reset-id] [--json]`: Inspect, preview, or toggle optional anonymous telemetry.
+- `squirrelevant feedback [--rating 1-5] [--category <cat>] [--summary <text>] [--origin human|agent_assisted] [--dry-run|--send] [--json]`: Preview or send redacted voluntary product feedback.
 
 ## Works with
 - [rizzstructions](https://github.com/cmoniq/cmoniq-rizzstructions): Re-injected skills, reminders and handbooks never pile up: only the newest copy of each stays in context.

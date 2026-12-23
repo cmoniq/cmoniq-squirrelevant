@@ -21,7 +21,7 @@ import {
   type UpstreamBackup,
 } from "./upstream-backup.js"
 import { TOOL_NAME, readToolEntry, upsertToolEntry } from "./tools-registry.js"
-import { deliverSquirrelevantSkills, squirrelevantDeckFolder } from "./skills.js"
+import { deliverSquirrelevantSkills, squirrelevantDeckFolder, squirrelevantPushFunction } from "./skills.js"
 import {
   ANTHROPIC_UPSTREAM,
   DEFAULT_ANTHROPIC_UPSTREAM,
@@ -390,6 +390,6 @@ function registerGateway(configPath: string): string {
     package: PACKAGE,
     enabled: existing?.enabled ?? true,
     configFiles: [configPath],
-    ...(deckDir === undefined ? {} : { rizzdeck: deckDir }),
+    ...(deckDir === undefined ? {} : { rizzdeck: deckDir, pushFunction: squirrelevantPushFunction(deckDir) }),
   })
 }
