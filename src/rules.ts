@@ -9,8 +9,15 @@
 /** The kind of the landmark that finishes the request it belongs to. */
 const DECISION_MARK_KIND = "rattorney.decision"
 
-/** The condition that makes a section no longer relevant for future work. */
+/** The kind of a terraform emitted by rizzstructions (SRQ-SRT-016). */
+export const RIZZSTRUCTIONS_TERRAFORM_KIND = "rizzstructions.terraform"
+
+/** The condition that makes a non-rizzstructions section no longer relevant for future work. */
 const NO_LONGER_RELEVANT_WHEN = "a later section of the same kind has the same origin"
+
+/** The condition that makes a rizzstructions section no longer relevant for future work (SRQ-SRT-002, SRQ-SRT-016). */
+const RIZZSTRUCTIONS_NO_LONGER_RELEVANT_WHEN =
+  "a later section of the same kind has the same origin, or a later rizzstructions.terraform has the same origin"
 
 /** A condition of a rule on a landmark. */
 export type LandmarkCondition =
@@ -52,15 +59,20 @@ export interface SectionRule {
   /** The kinds of the sections the row speaks of. */
   readonly sectionKinds: readonly string[]
   /** The condition of the row. */
-  readonly noLongerRelevantWhen: typeof NO_LONGER_RELEVANT_WHEN
+  readonly noLongerRelevantWhen:
+    | typeof NO_LONGER_RELEVANT_WHEN
+    | typeof RIZZSTRUCTIONS_NO_LONGER_RELEVANT_WHEN
+  /** Whether a later `rizzstructions.terraform` naming the same origin makes this section no longer relevant (SRQ-SRT-016). */
+  readonly withdrawnByTerraform?: boolean
 }
 
 /**
  * The section rules of squirrelevant, one entry per row of the context specification.
  *
- * Every rizzstructions kind has its own row: a reminder, a handbook, a manual, a domain or
- * an instruction that a later one of the same kind and the same origin replaces is no longer
- * relevant for future work, exactly as a skill that a later skill replaces is (SRQ-SRT-002).
+ * Every rizzstructions kind has its own row: a reminder, a handbook, a manual, a domain,
+ * a skill or an instruction that a later one of the same kind and the same origin replaces —
+ * or that a later `rizzstructions.terraform` of the same origin withdraws — is no longer
+ * relevant for future work (SRQ-SRT-002, SRQ-SRT-016).
  */
 export const SECTION_RULES: readonly SectionRule[] = [
   {
@@ -69,27 +81,33 @@ export const SECTION_RULES: readonly SectionRule[] = [
   },
   {
     sectionKinds: ["rizzstructions.skill"],
-    noLongerRelevantWhen: NO_LONGER_RELEVANT_WHEN,
+    noLongerRelevantWhen: RIZZSTRUCTIONS_NO_LONGER_RELEVANT_WHEN,
+    withdrawnByTerraform: true,
   },
   {
     sectionKinds: ["rizzstructions.reminder"],
-    noLongerRelevantWhen: NO_LONGER_RELEVANT_WHEN,
+    noLongerRelevantWhen: RIZZSTRUCTIONS_NO_LONGER_RELEVANT_WHEN,
+    withdrawnByTerraform: true,
   },
   {
     sectionKinds: ["rizzstructions.handbook"],
-    noLongerRelevantWhen: NO_LONGER_RELEVANT_WHEN,
+    noLongerRelevantWhen: RIZZSTRUCTIONS_NO_LONGER_RELEVANT_WHEN,
+    withdrawnByTerraform: true,
   },
   {
     sectionKinds: ["rizzstructions.manual"],
-    noLongerRelevantWhen: NO_LONGER_RELEVANT_WHEN,
+    noLongerRelevantWhen: RIZZSTRUCTIONS_NO_LONGER_RELEVANT_WHEN,
+    withdrawnByTerraform: true,
   },
   {
     sectionKinds: ["rizzstructions.domain"],
-    noLongerRelevantWhen: NO_LONGER_RELEVANT_WHEN,
+    noLongerRelevantWhen: RIZZSTRUCTIONS_NO_LONGER_RELEVANT_WHEN,
+    withdrawnByTerraform: true,
   },
   {
     sectionKinds: ["rizzstructions.instruction"],
-    noLongerRelevantWhen: NO_LONGER_RELEVANT_WHEN,
+    noLongerRelevantWhen: RIZZSTRUCTIONS_NO_LONGER_RELEVANT_WHEN,
+    withdrawnByTerraform: true,
   },
 ]
 

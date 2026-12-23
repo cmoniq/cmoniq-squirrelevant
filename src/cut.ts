@@ -7,7 +7,12 @@
  */
 
 import type { ContextSection, LandmarkMark } from "./marks.js"
-import { areaRuleOf, holdsCondition, sectionRuleOf } from "./rules.js"
+import {
+  RIZZSTRUCTIONS_TERRAFORM_KIND,
+  areaRuleOf,
+  holdsCondition,
+  sectionRuleOf,
+} from "./rules.js"
 
 /** A note that stands in the place of what was cut. */
 export interface CutNote {
@@ -92,7 +97,7 @@ export function cutContext(input: CutInput): CutResult {
   const recovered: RecoveredCut[] = []
   const units: CutUnit[] = []
   const areas = cutAreas(input.landmarks)
-  const cutSections = sectionsCutByRule(input.sections)
+  const cutSections = sectionsCutByRule(input.sections, input.landmarks)
 
   for (const section of cutSections) {
     const lines = spanLines(section.startLine, section.endLine)
@@ -204,19 +209,41 @@ function cutAreas(landmarks: readonly LandmarkMark[]): Area[] {
   return areas
 }
 
-/** The sections that a section rule says are no longer relevant. */
-function sectionsCutByRule(sections: readonly ContextSection[]): Set<ContextSection> {
+/** The sections that a section rule or a later `rizzstructions.terraform` says are no longer relevant. */
+function sectionsCutByRule(
+  sections: readonly ContextSection[],
+  landmarks: readonly LandmarkMark[],
+): Set<ContextSection> {
+  const rizzTerraforms: Array<{ readonly origin: string; readonly line: number }> = []
+  for (const section of sections) {
+    if (section.markKind === RIZZSTRUCTIONS_TERRAFORM_KIND) {
+      rizzTerraforms.push({ origin: section.origin, line: section.startLine })
+    }
+  }
+  for (const mark of landmarks) {
+    if (mark.markKind === RIZZSTRUCTIONS_TERRAFORM_KIND) {
+      rizzTerraforms.push({ origin: mark.origin, line: mark.line })
+    }
+  }
+
   const cut = new Set<ContextSection>()
   for (const section of sections) {
-    if (!sectionRuleOf(section.markKind)) continue
-    const later = sections.some(
+    const rule = sectionRuleOf(section.markKind)
+    if (!rule) continue
+    const replacedByLater = sections.some(
       (other) =>
         other !== section &&
         other.startLine > section.startLine &&
         other.markKind === section.markKind &&
         other.origin === section.origin,
     )
-    if (later) cut.add(section)
+    const withdrawnByTerraform =
+      rule.withdrawnByTerraform === true &&
+      rizzTerraforms.some(
+        (terraform) =>
+          terraform.origin === section.origin && terraform.line > section.endLine,
+      )
+    if (replacedByLater || withdrawnByTerraform) cut.add(section)
   }
   return cut
 }

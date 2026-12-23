@@ -7,7 +7,13 @@
 
 export { applyContextControl } from "./context.js"
 export type { ContextControlOptions } from "./context.js"
-export { MARK_PREFIX, parseContextMark, resolveContextMarks } from "./marks.js"
+export {
+  MARK_PREFIX,
+  isTerraformKind,
+  parseContextMark,
+  resolveContextMarks,
+  terraformLines,
+} from "./marks.js"
 export type {
   ContextMark,
   ContextMarks,
@@ -16,7 +22,14 @@ export type {
   SectionEndMark,
   SectionStartMark,
 } from "./marks.js"
-export { AREA_RULES, SECTION_RULES, areaRuleOf, holdsCondition, sectionRuleOf } from "./rules.js"
+export {
+  AREA_RULES,
+  RIZZSTRUCTIONS_TERRAFORM_KIND,
+  SECTION_RULES,
+  areaRuleOf,
+  holdsCondition,
+  sectionRuleOf,
+} from "./rules.js"
 export type { AreaRule, LandmarkCondition, RuleLandmark, SectionRule } from "./rules.js"
 export { areaNote, cutContext, sectionNote } from "./cut.js"
 export type { CutInput, CutNote, CutResult, CutUnit, RecoveredCut } from "./cut.js"

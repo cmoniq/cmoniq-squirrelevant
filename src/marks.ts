@@ -18,6 +18,9 @@ const SECTION_END_PHRASE = "This is the end of the context section"
 /** The namespace of the mark kinds that the gateway omits from the forwarded tool results. */
 const RATTORNEY_NAMESPACE = "rattorney."
 
+/** The suffix of the mark kind of a terraform (SRQ-SRT-016). */
+const TERRAFORM_SUFFIX = ".terraform"
+
 /** A landmark: a mark at a point of a process, enclosing nothing. */
 export interface LandmarkMark {
   readonly kind: "landmark"
@@ -189,4 +192,30 @@ export function hiddenToolMarks(resolved: ContextMarks, inTool: (line: number) =
     }
   }
   return omittedLines
+}
+
+/** Tells whether a mark kind is a terraform mark of a Cmoniq tool (`<tool>.terraform`, SRQ-SRT-016). */
+export function isTerraformKind(markKind: string): boolean {
+  const dot = markKind.indexOf(".")
+  return (
+    dot > 0 &&
+    markKind.endsWith(TERRAFORM_SUFFIX) &&
+    dot === markKind.length - TERRAFORM_SUFFIX.length
+  )
+}
+
+/**
+ * Lines of every genuine terraform (section or landmark) that squirrelevant leaves out of the
+ * forwarded context of a model call (SRQ-SRT-003, SRQ-SRT-016).
+ */
+export function terraformLines(resolved: ContextMarks): Set<number> {
+  const omitted = new Set<number>()
+  for (const mark of resolved.landmarks) {
+    if (isTerraformKind(mark.markKind)) omitted.add(mark.line)
+  }
+  for (const section of resolved.sections) {
+    if (!isTerraformKind(section.markKind)) continue
+    for (let line = section.startLine; line <= section.endLine; line++) omitted.add(line)
+  }
+  return omitted
 }

@@ -11,7 +11,14 @@ import type { CacheKnobs } from "./cache-config.js"
 import { isRecord } from "./config-values.js"
 import { cutContext, subsumptionMapOf, type CutUnit, type RecoveredCut } from "./cut.js"
 import type { EpochCandidate, EpochDecider, EpochDecision } from "./epoch.js"
-import { hiddenToolMarks, parseContextMark, resolveContextMarks, type ContextMark } from "./marks.js"
+import {
+  hiddenToolMarks,
+  isTerraformKind,
+  parseContextMark,
+  resolveContextMarks,
+  terraformLines,
+  type ContextMark,
+} from "./marks.js"
 import type { RecallStore } from "./recall-store.js"
 import { standaloneCuts, type ToolResultSpan } from "./standalone.js"
 import type { StandaloneConfig } from "./standalone-config.js"
@@ -87,8 +94,10 @@ export function applyContextControl(context: unknown, options: ContextControlOpt
   })
   const protectedLines = protectedStandaloneLines(marks, resolved.sections, options.keepKinds)
   const units = [...cut.units, ...standaloneUnits(context, slots, slotLines, lines, protectedLines, options)]
-  // Resolve marks against the original transcript. Only omit them when rendering tool results.
+  // Resolve marks against the original transcript. Omit recognized rattorney tool-result marks
+  // and every genuine terraform from the forwarded model call (SRQ-SRT-003, SRQ-SRT-016).
   const omittedLines = hiddenToolMarks(resolved, line => slots[owner[line - 1]].toolResult)
+  for (const line of terraformLines(resolved)) omittedLines.add(line)
 
   const decision = units.length > 0 ? decide(units, lineSizes(lines), options) : undefined
   if (decision) options.onDecision?.(decision)
@@ -201,7 +210,7 @@ function protectedStandaloneLines(
   const lines = new Set<number>()
   for (const mark of marks) lines.add(mark.line)
   for (const section of sections) {
-    if (!keepKinds.includes(section.markKind)) continue
+    if (!keepKinds.includes(section.markKind) && !isTerraformKind(section.markKind)) continue
     for (let line = section.startLine; line <= section.endLine; line++) lines.add(line)
   }
   return lines

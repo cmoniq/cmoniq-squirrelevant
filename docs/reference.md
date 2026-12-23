@@ -173,6 +173,10 @@ Standalone rules inspect standard tool-call/tool-result messages in the protocol
 
 Unknown tools are left untouched. Replaced results leave a short note naming their recall ID (`tool-result:<tool-call-id>`) and persist the original text in the recall store.
 
+### Terraforms (`<tool>.terraform`)
+
+Genuine `<tool>.terraform` context sections and landmarks are always omitted from forwarded model calls (without creating a recall note or recall-store entry) while staying in the host session transcript for later calls. When a `rizzstructions.terraform` names an origin, every earlier `rizzstructions.*` section of that origin is treated as no longer relevant (cut immediately under `"immediate"`, or held and flushed with the session epoch under `"cache-aware"`), while sections after the terraform or of other origins stay untouched.
+
 ---
 
 ## Recall Store
@@ -233,7 +237,7 @@ npm test
 <details>
 <summary><strong>Exported symbols from <code>@cmoniq/cmoniq-squirrelevant</code></strong> (click to expand)</summary>
 
-- **Context & marks:** `applyContextControl`, `MARK_PREFIX`, `parseContextMark`, `resolveContextMarks`, `AREA_RULES`, `SECTION_RULES`, `areaRuleOf`, `sectionRuleOf`, `holdsCondition`, `cutContext`, `areaNote`, `sectionNote`
+- **Context & marks:** `applyContextControl`, `MARK_PREFIX`, `isTerraformKind`, `parseContextMark`, `resolveContextMarks`, `terraformLines`, `AREA_RULES`, `RIZZSTRUCTIONS_TERRAFORM_KIND`, `SECTION_RULES`, `areaRuleOf`, `sectionRuleOf`, `holdsCondition`, `cutContext`, `areaNote`, `sectionNote`
 - **Cache epochs & config:** `DEFAULT_CACHE_KNOBS`, `readCacheConfig`, `resolveCacheKnobs`, `CacheEpochs`, `controlCall`
 - **Standalone rules:** `DEFAULT_STANDALONE_CONFIG`, `readStandaloneConfig`, `standaloneCuts`
 - **Gateway, recall & telemetry:** `SquirrelevantServer`, `RecallStore`, `ConfigHolder`, `loadConfig`, `parseConfig`, `callNextHop`, `resolveSessionKey`, `createUsageTap`, `extractUsageFromPayload`, `isSquirrelevantRuntimeEnabled`, `clearRuntimeToggleCache`, `VERSION`
