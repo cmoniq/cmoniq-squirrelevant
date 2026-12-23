@@ -2,6 +2,20 @@
   "name": "@cmoniq/cmoniq-squirrelevant",
   "version": "0.4.0",
   "description": "Cache-aware context pruning proxy",
+  "keywords": [
+    "cmoniq",
+    "ai-coding-agents",
+    "developer-tools",
+    "local-first",
+    "cli",
+    "typescript",
+    "llm-context",
+    "prompt-caching",
+    "token-management",
+    "openai-anthropic",
+    "cache-aware",
+    "lossless-recall"
+  ],
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
