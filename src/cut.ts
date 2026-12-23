@@ -221,12 +221,23 @@ function sectionsCutByRule(sections: readonly ContextSection[]): Set<ContextSect
   return cut
 }
 
+/** Whether another section in the context strictly encloses `section` by line range (SRQ-SRT-001). */
+function isEnclosedByOther(section: ContextSection, sections: readonly ContextSection[]): boolean {
+  return sections.some(
+    (other) =>
+      other !== section &&
+      other.startLine <= section.startLine &&
+      other.endLine >= section.endLine &&
+      (other.startLine < section.startLine || other.endLine > section.endLine),
+  )
+}
+
 /**
  * The sections of an area that stay in place.
  *
- * A section stays when its kind is in the keep set, when no other section encloses it, and
- * when no section rule says that it is no longer relevant. The sections it encloses stay with
- * it, because they lie inside its lines.
+ * A section stays when its kind is in the keep set, when no other section encloses its line
+ * range, and when no section rule says that it is no longer relevant. The sections it encloses
+ * stay with it, because they lie inside its lines (SRQ-SRT-001).
  */
 function keptSections(
   area: Area,
@@ -238,7 +249,7 @@ function keptSections(
     (section) =>
       liesInArea(section, [area]) &&
       keepKinds.includes(section.markKind) &&
-      section.parent === undefined &&
+      !isEnclosedByOther(section, sections) &&
       !cutSections.has(section),
   )
 }
