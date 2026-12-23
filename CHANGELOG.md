@@ -2,6 +2,17 @@
 
 All notable changes to `@cmoniq/cmoniq-squirrelevant` are documented in this file.
 
+## 0.4.1 - 2026-12-23
+
+### Fixed
+
+- Check geometric line-range enclosure accurately when preserving keep-set sections.
+- Use one consistent timestamp per cut in the recall store and report sweep failures explicitly.
+
+### Documentation
+
+- Document gateway event names and recall-store bounds in `docs/reference.md`.
+
 ## 0.4.0 - 2026-12-22
 
 ### Added
