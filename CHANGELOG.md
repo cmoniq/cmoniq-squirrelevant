@@ -2,6 +2,21 @@
 
 All notable changes to `@cmoniq/cmoniq-squirrelevant` are documented in this file.
 
+## 0.5.0 - 2026-12-24
+
+### Added
+
+- Add opt-in telemetry (`squirrelevant telemetry`), feedback submission (`squirrelevant feedback`), `doctor` telemetry status, opt-in lifecycle pulses, local usage recording, and `rizzplay` `pushFunction` integration.
+- Strip Terraform context artifacts and prune earlier matching `rizzstructions` sections per origin.
+
+### Changed
+
+- Require `@cmoniq/cmoniq-config` `^0.5.0` and `@cmoniq/cmoniq-logging` `^0.7.0`.
+
+### Documentation
+
+- Document `squirrelevant telemetry`, `squirrelevant feedback`, Terraform stripping, and origin-scoped section pruning across `README.md`, `docs/reference.md`, and `llms.txt`.
+
 ## 0.4.1 - 2026-12-23
 
 ### Fixed
