@@ -156,6 +156,9 @@ Add an explicit `pressure` block under `cache.routes` to combine **one lossless 
 
 On **OpenCode** (`autoCompact: true`), `squirrelevant`'s IDE hook calls OpenCode's native `ctx.session.compact` cleanly at the idle/turn boundary once lossless pruning is exhausted. On **Claude Code, Codex, and Antigravity**, hooks cannot trigger compaction programmatically, so `squirrelevant` falls back automatically to a single once-per-epoch `/compact` nudge.
 
+> [!TIP]
+> **Calibrate thresholds to your real compaction ceiling:** Inspect `tokens_in + cache_read_tokens` right before compaction in `~/.local/state/cmon-logging/squirrelevant/` and set `deepCleanAboveTokens` ~20–25% below your IDE's actual auto-compact ceiling (for example `280000` / `340000` when Claude Code auto-compacts around `~367k`, or `700000` / `780000` on a full 1M auto-compact tier). Because `config.json` hot-reloads within 200 ms, you can tune thresholds live without restarting the gateway.
+
 ### 4. Clean uninstall (restores prior IDE settings)
 
 ```bash
