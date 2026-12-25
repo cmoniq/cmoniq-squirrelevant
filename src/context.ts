@@ -12,6 +12,7 @@ import {
   assistantTextSpans,
   collectSlots,
   overlapsLines,
+  sanitizeEmptiedMessages,
   toolResultSpans,
   type TextSlot,
 } from "./context-slots.js"
@@ -119,7 +120,18 @@ export function applyContextControl(context: unknown, options: ContextControlOpt
     if (notes) written[slot].push(...notes)
     if (!omittedLines.has(number)) written[slot].push(line)
   })
-  written.forEach((renderedLines, index) => slots[index].write(renderedLines.join("\n")))
+  const emptiedSlots = new Set<number>()
+  written.forEach((renderedLines, index) => {
+    const prevText = slots[index]!.read()
+    const nextText = renderedLines.join("\n")
+    slots[index]!.write(nextText)
+    if (prevText.trim().length > 0 && nextText.trim().length === 0) {
+      emptiedSlots.add(index)
+    }
+  })
+  if (emptiedSlots.size > 0) {
+    sanitizeEmptiedMessages(context, slots, emptiedSlots)
+  }
 
   return context
 }

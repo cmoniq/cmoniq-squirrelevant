@@ -12,10 +12,17 @@ import type { ToolResultSpan } from "./standalone.js"
 /** Byte size of the newline delimiter separating flattened transcript lines. */
 const NEWLINE_BYTES = 1
 
+/** Minimal non-empty placeholder preserving role alternation when a user/assistant turn is fully pruned. */
+export const PRUNED_SLOT_PLACEHOLDER = "[pruned]"
+
+/** Roles whose messages may be dropped cleanly when cuts empty all of their content blocks. */
+const DROPPABLE_SYSTEM_ROLES = new Set(["system", "developer"])
+
 /** A readable and writable text location inside a parsed model call payload. */
 export interface TextSlot {
   readonly read: () => string
   readonly write: (text: string) => void
+  readonly holder: Record<string, unknown>
   readonly toolUseId?: string
   readonly toolResult: boolean
   readonly assistantText: boolean
@@ -135,6 +142,89 @@ function toolResultSlots(part: Record<string, unknown>, messageIndex: number): T
   return slots
 }
 
+/**
+ * Removes text blocks and mid-conversation system messages emptied by cuts or marker omissions.
+ *
+ * Preserves user/assistant alternation with a non-empty placeholder when a turn loses every block,
+ * while keeping tool_result blocks paired with their tool_use calls.
+ */
+export function sanitizeEmptiedMessages(
+  body: Record<string, unknown>,
+  slots: readonly TextSlot[],
+  emptiedSlots: ReadonlySet<number>,
+): void {
+  const messages = body["messages"]
+  if (!Array.isArray(messages) || emptiedSlots.size === 0) return
+
+  const emptiedHolders = new Set<Record<string, unknown>>()
+  const touchedMessageIndices = new Set<number>()
+  for (const slotIndex of emptiedSlots) {
+    const slot = slots[slotIndex]
+    if (!slot) continue
+    emptiedHolders.add(slot.holder)
+    touchedMessageIndices.add(slot.messageIndex)
+  }
+
+  const removedMessages = new Set<number>()
+  for (const messageIndex of touchedMessageIndices) {
+    const message = messages[messageIndex]
+    if (!isRecord(message)) continue
+    const role = typeof message["role"] === "string" ? message["role"] : ""
+    const isSystem = DROPPABLE_SYSTEM_ROLES.has(role)
+    const content = message["content"]
+
+    if (typeof content === "string") {
+      if (!emptiedHolders.has(message) || content.trim().length > 0) continue
+      if (isSystem) {
+        removedMessages.add(messageIndex)
+      } else if (role !== "tool") {
+        message["content"] = PRUNED_SLOT_PLACEHOLDER
+      }
+      continue
+    }
+
+    if (!Array.isArray(content)) continue
+    let removedTopBlock = false
+    const kept: unknown[] = []
+    for (const part of content) {
+      if (!isRecord(part)) {
+        kept.push(part)
+        continue
+      }
+      if (part["type"] === "text" && emptiedHolders.has(part)) {
+        removedTopBlock = true
+        continue
+      }
+      if (part["type"] === "tool_result" && Array.isArray(part["content"])) {
+        part["content"] = part["content"].filter(
+          (inner) => !(isRecord(inner) && inner["type"] === "text" && emptiedHolders.has(inner)),
+        )
+      }
+      kept.push(part)
+    }
+    if (!removedTopBlock) continue
+    const hasUsableBlock = kept.some(
+      (part) =>
+        !isRecord(part) ||
+        part["type"] !== "text" ||
+        (typeof part["text"] === "string" && part["text"].trim().length > 0),
+    )
+    if (kept.length === 0 || (isSystem && !hasUsableBlock)) {
+      if (isSystem) {
+        removedMessages.add(messageIndex)
+      } else {
+        message["content"] = [{ type: "text", text: PRUNED_SLOT_PLACEHOLDER }]
+      }
+      continue
+    }
+    message["content"] = kept
+  }
+
+  if (removedMessages.size > 0) {
+    body["messages"] = messages.filter((_, index) => !removedMessages.has(index))
+  }
+}
+
 /** Creates one read/write slot bound to a property on `holder`. */
 function textSlotOf(
   holder: Record<string, unknown>,
@@ -149,6 +239,7 @@ function textSlotOf(
     write: (text) => {
       holder[field] = text
     },
+    holder,
     toolUseId,
     toolResult,
     assistantText,
