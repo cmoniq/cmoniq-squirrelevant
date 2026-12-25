@@ -179,3 +179,128 @@ export function advisoryOf(state: PressureFlagState): CompactionAdvisory {
     ceilingTokens: state.compactionCeilingTokens ?? null,
   }
 }
+
+/** Session fields captured before an atomic flush so an upstream HTTP 400 can roll it back. */
+export interface EpochFlushRollback {
+  readonly committed: ReadonlyMap<string, string | undefined>
+  readonly held: ReadonlyMap<string, HeldCut>
+  readonly recalls: ReadonlyMap<string, SessionRecallRecord>
+  readonly holdCalls: number
+  readonly deepCleanApplied: boolean
+  readonly compactionRecommended: boolean
+  readonly compactionAdvised: boolean
+  readonly compactionAutoCompact: boolean
+  readonly compactionCeilingTokens?: number
+  readonly flushedKeys: readonly string[]
+}
+
+/** Mutable session fields managed by epoch reset and flush-rollback helpers. */
+export interface ResettableSessionState extends PressureFlagState {
+  readonly committed: Map<string, string | undefined>
+  readonly held: Map<string, HeldCut>
+  readonly recalls: Map<string, SessionRecallRecord>
+  readonly rejected: Set<string>
+  holdCalls: number
+  lastBytesIn?: number
+  observedBytesIn?: number
+  lastCallAt?: number
+}
+
+/** Captures pre-flush session state before moving held cuts into `committed`. */
+export function captureFlushRollback(
+  state: ResettableSessionState,
+  flushedKeys: readonly string[],
+): EpochFlushRollback {
+  return {
+    committed: new Map(state.committed),
+    held: new Map(state.held),
+    recalls: new Map(state.recalls),
+    holdCalls: state.holdCalls,
+    deepCleanApplied: state.deepCleanApplied,
+    compactionRecommended: state.compactionRecommended,
+    compactionAdvised: state.compactionAdvised,
+    compactionAutoCompact: state.compactionAutoCompact,
+    compactionCeilingTokens: state.compactionCeilingTokens,
+    flushedKeys: [...flushedKeys],
+  }
+}
+
+/** Restores pre-flush session state and quarantines rejected flush keys for the rest of the epoch. */
+export function restoreFlushRollback(
+  state: ResettableSessionState,
+  rollback: EpochFlushRollback,
+): void {
+  state.committed.clear()
+  for (const [key, note] of rollback.committed.entries()) state.committed.set(key, note)
+  state.held.clear()
+  const rejected = new Set(rollback.flushedKeys)
+  for (const [key, cut] of rollback.held.entries()) {
+    if (!rejected.has(key)) state.held.set(key, cut)
+  }
+  state.recalls.clear()
+  for (const [key, record] of rollback.recalls.entries()) state.recalls.set(key, record)
+  for (const key of rollback.flushedKeys) state.rejected.add(key)
+  state.holdCalls = state.held.size > 0 ? rollback.holdCalls : 0
+  state.deepCleanApplied = rollback.deepCleanApplied
+  state.compactionRecommended = rollback.compactionRecommended
+  state.compactionAdvised = rollback.compactionAdvised
+  state.compactionAutoCompact = rollback.compactionAutoCompact
+  state.compactionCeilingTokens = rollback.compactionCeilingTokens
+}
+
+/** Clears epoch-scoped cuts, recalls, quarantines, and advisory flags on compaction or reset. */
+export function resetSessionFields(state: ResettableSessionState): void {
+  state.committed.clear()
+  state.held.clear()
+  state.recalls.clear()
+  state.rejected.clear()
+  state.holdCalls = 0
+  state.deepCleanApplied = false
+  state.compactionRecommended = false
+  state.compactionAdvised = false
+  state.compactionCeilingTokens = undefined
+}
+
+/** Updates session prompt-token usage and refreshes compaction advisory flags. */
+export function applyObservedUsage(
+  state: ResettableSessionState,
+  promptTokens: number,
+  pressure: PressureThresholds | undefined,
+): void {
+  state.lastPromptTokens = promptTokens
+  if (!pressure) return
+  if (promptTokens < pressure.compactionAdviseAboveTokens) {
+    state.compactionRecommended = false
+    return
+  }
+  if (state.deepCleanApplied && state.held.size === 0) {
+    state.compactionRecommended = true
+    state.compactionCeilingTokens = pressure.compactionAdviseAboveTokens
+    state.compactionAutoCompact = pressure.autoCompact
+  }
+}
+
+/** Evaluates Stage 3 compaction advisory when a call had zero eligible cuts under active pressure. */
+export function applyNoCutPressureCheck(
+  state: ResettableSessionState,
+  pressure: PressureThresholds | undefined,
+): void {
+  if (!pressure) return
+  const tokens = state.lastPromptTokens
+  if (tokens === undefined || tokens < pressure.deepCleanAboveTokens) return
+  state.deepCleanApplied = true
+  if (tokens >= pressure.compactionAdviseAboveTokens) {
+    state.compactionRecommended = true
+    state.compactionCeilingTokens = pressure.compactionAdviseAboveTokens
+    state.compactionAutoCompact = pressure.autoCompact
+  }
+}
+
+/** Resets epoch fields and stale sizing/recency metadata so dead pre-compaction epochs never shadow new ones. */
+export function clearSessionOnReset(state: ResettableSessionState): void {
+  resetSessionFields(state)
+  state.lastBytesIn = undefined
+  state.observedBytesIn = undefined
+  state.lastPromptTokens = undefined
+  state.lastCallAt = undefined
+}

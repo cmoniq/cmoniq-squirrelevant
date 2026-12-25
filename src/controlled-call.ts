@@ -11,7 +11,7 @@ import type { CacheKnobs } from "./cache-config.js"
 import type { SquirrelevantConfig } from "./config.js"
 import { isRecord } from "./config-values.js"
 import { applyContextControl } from "./context.js"
-import type { CacheEpochs } from "./epoch.js"
+import type { CacheEpochs, EpochFlushRollback } from "./epoch.js"
 import { reportNote, reportWarning } from "./logging/output.js"
 import { mergeDeepStandalone, resolvePressureThresholds, type PressureThresholds } from "./pressure-config.js"
 import { RecallStore } from "./recall-store.js"
@@ -28,6 +28,8 @@ export interface ControlledCall {
   readonly epochFlushed: boolean
   /** Resolved pressure thresholds for this route and model, when configured (SRQ-SRT-021). */
   readonly pressure?: PressureThresholds
+  /** Pre-flush epoch snapshot captured when `epochFlushed` is true so HTTP 400 can roll it back. */
+  readonly flushRollback?: EpochFlushRollback
 }
 
 /** What the control needs to know about the call it controls. */
@@ -65,6 +67,7 @@ export function controlCall(input: ControlInput): ControlledCall {
     let cuts = 0
     let cutsDeferred = 0
     let epochFlushed = false
+    let flushRollback: EpochFlushRollback | undefined
     const controlled = applyContextControl(context, {
       keepKinds: config.keepKinds,
       store,
@@ -96,6 +99,7 @@ export function controlCall(input: ControlInput): ControlledCall {
       onDecision: (decision) => {
         cutsDeferred = decision.held.length
         epochFlushed = decision.flushed
+        flushRollback = decision.flushRollback
         if (decision.flushed) {
           reportNote("the cuts that the session held were flushed", "squirrelevant.epoch.flushed", {
             path,
@@ -120,6 +124,7 @@ export function controlCall(input: ControlInput): ControlledCall {
       cutsDeferred,
       epochFlushed,
       ...(pressure ? { pressure } : {}),
+      ...(flushRollback ? { flushRollback } : {}),
     }
   } catch (reason) {
     const cause = reason instanceof Error ? reason : new Error(String(reason))

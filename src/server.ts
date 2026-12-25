@@ -1,7 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
-import { Readable, Transform } from "node:stream"
-import type { ReadableStream as NodeReadableStream } from "node:stream/web"
 import { withRequestContext, type OutcomeLine } from "@cmoniq/cmoniq-logging"
 import { resolveCacheKnobs } from "./cache-config.js"
 import { resolveProtocolRoute, type SquirrelevantConfig } from "./config.js"
@@ -9,12 +7,13 @@ import { controlCall } from "./controlled-call.js"
 import { CacheEpochs } from "./epoch.js"
 import { getLogger } from "./logging/logger.js"
 import { reportRefusal, reportWarning } from "./logging/output.js"
-import { answerHeaders, callNextHop, NextHopPool } from "./next-hop.js"
+import { callNextHop, NextHopPool, writeAnswer } from "./next-hop.js"
 import { RecallStore } from "./recall-store.js"
 import { isSquirrelevantRuntimeEnabled } from "./runtime-toggle.js"
 import { handleSessionsRequest, SESSIONS_PATH } from "./session-api.js"
 import { callerSessionScopeOf, fallbackSessionKey, headerSessionOf } from "./session-key.js"
-import { createUsageTap, EMPTY_TOKEN_USAGE, type TokenUsage } from "./usage-tap.js"
+import { UPSTREAM_BAD_REQUEST_STATUS } from "./upstream-error.js"
+import { EMPTY_TOKEN_USAGE } from "./usage-tap.js"
 import {
   bodyRefusal,
   healthMethodRefusal,
@@ -170,7 +169,7 @@ export class SquirrelevantServer {
           knobs,
           epochs: this.epochs,
         })
-      : { body: body.value, cuts: 0, cutsDeferred: 0, epochFlushed: false, pressure: undefined }
+      : { body: body.value, cuts: 0, cutsDeferred: 0, epochFlushed: false, pressure: undefined, flushRollback: undefined }
     const hop = route.nextHop
     call.set({
       next_hop: hop,
@@ -197,7 +196,21 @@ export class SquirrelevantServer {
       answerJson(response, 502, { error: { kind: "next_hop_unreachable", message } })
       return
     }
-    const usage = await writeAnswer(response, outcome.response, outcome.release, path)
+    const { usage, errorExcerpt } = await writeAnswer(response, outcome.response, outcome.release, path)
+    if (outcome.response.status === UPSTREAM_BAD_REQUEST_STATUS) {
+      const epochRolledBack =
+        session !== null && controlled.flushRollback !== undefined
+          ? this.epochs.rollbackFlush(session, controlled.flushRollback)
+          : false
+      reportWarning("the next hop rejected the call with HTTP 400", "squirrelevant.call.upstream_bad_request", undefined, {
+        path,
+        session,
+        cuts: controlled.cuts,
+        epoch_flushed: controlled.epochFlushed,
+        epoch_rolled_back: epochRolledBack,
+        excerpt: errorExcerpt,
+      })
+    }
     const promptTokens = (usage.tokens_in ?? 0) + (usage.cache_read_tokens ?? 0) + (usage.cache_write_tokens ?? 0)
     if (session && promptTokens > 0) this.epochs.recordUsage(session, promptTokens, controlled.pressure)
     call.set({ ...usage, status: outcome.response.status })
@@ -275,71 +288,6 @@ async function readBody(
     chunks.push(buffer)
   }
   return { ok: true, value: Buffer.concat(chunks) }
-}
-
-/**
- * Hands the answer of the next hop to the caller as it came while passively tapping usage.
- *
- * The bytes of the answer travel immediately without buffering or mutation; once the stream
- * finishes (or closes early), the returned promise resolves with the observed token counts.
- */
-function writeAnswer(
-  response: ServerResponse,
-  upstream: Response,
-  release: () => void,
-  path: string,
-): Promise<TokenUsage> {
-  response.writeHead(upstream.status, answerHeaders(upstream.headers))
-  const body = upstream.body
-  if (!body) {
-    release()
-    response.end()
-    return Promise.resolve(EMPTY_TOKEN_USAGE)
-  }
-
-  const tap = createUsageTap(upstream.headers.get("content-type"))
-  const stream = Readable.fromWeb(body as unknown as NodeReadableStream)
-  // PassThrough transform preserves native backpressure and ensures every chunk reaches both tap and caller.
-  const tapStream = new Transform({
-    transform(chunk, _encoding, callback) {
-      tap.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string))
-      callback(null, chunk)
-    },
-  })
-
-  return new Promise<TokenUsage>((resolve) => {
-    let settled = false
-    const finish = (): void => {
-      if (settled) return
-      settled = true
-      release()
-      resolve(tap.finish())
-    }
-
-    const onError = (reason: unknown): void => {
-      const cause = reason instanceof Error ? reason : new Error(String(reason))
-      reportWarning(
-        "the stream from the next hop broke before the answer ended",
-        "squirrelevant.next_hop.stream_failed",
-        cause,
-        { path },
-      )
-      response.destroy()
-      finish()
-    }
-
-    stream.on("error", onError)
-    tapStream.on("error", onError)
-    tapStream.on("end", finish)
-    response.on("close", () => {
-      if (!settled && !response.writableEnded) {
-        stream.destroy()
-        tapStream.destroy()
-      }
-      finish()
-    })
-    stream.pipe(tapStream).pipe(response)
-  })
 }
 
 /**

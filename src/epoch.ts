@@ -9,13 +9,20 @@ import type { CacheKnobs } from "./cache-config.js"
 import type { PressureThresholds } from "./pressure-config.js"
 import {
   advisoryOf,
+  applyNoCutPressureCheck,
+  applyObservedUsage,
+  captureFlushRollback,
+  clearSessionOnReset,
   compactedSince,
   flushReasonOf,
   heldBytesOf,
   isSubsumedIn,
+  resetSessionFields,
+  restoreFlushRollback,
   updatePressureAdvisory,
   type CompactionAdvisory,
   type EpochCandidate,
+  type EpochFlushRollback,
   type FlushReason,
   type HeldCut,
   type SessionEpochSnapshot,
@@ -25,6 +32,7 @@ import {
 export type {
   CompactionAdvisory,
   EpochCandidate,
+  EpochFlushRollback,
   FlushReason,
   SessionEpochSnapshot,
   SessionRecallRecord,
@@ -76,6 +84,8 @@ export interface EpochDecision {
   readonly heldBytes: number
   /** Frozen note text recorded when each applied cut was committed (SRQ-SRT-011). */
   readonly committedNotes?: ReadonlyMap<string, string>
+  /** Pre-flush snapshot captured when `flushed` is true so upstream HTTP 400 can roll it back. */
+  readonly flushRollback?: EpochFlushRollback
 }
 
 /** The thing that decides what a call applies and what it holds. */
@@ -88,6 +98,7 @@ interface SessionState {
   readonly committed: Map<string, string | undefined>
   readonly held: Map<string, HeldCut>
   readonly recalls: Map<string, SessionRecallRecord>
+  readonly rejected: Set<string>
   callerScope?: string
   observedBytesIn?: number
   lastCallAt?: number
@@ -146,16 +157,18 @@ export class CacheEpochs implements EpochDecider {
     if (compacted) {
       resetSessionFields(state)
     }
-    const candidateByKey = new Map(input.candidates.map((candidate) => [candidate.key, candidate]))
+    const eligible = input.candidates.filter((candidate) => !state.rejected.has(candidate.key))
+    const activePresent = new Set(eligible.map((candidate) => candidate.key))
+    const candidateByKey = new Map(eligible.map((candidate) => [candidate.key, candidate]))
     for (const key of state.held.keys()) {
       const candidate = candidateByKey.get(key)
-      if (!candidate || state.committed.has(key) || isSubsumedIn(candidate, present)) {
+      if (!candidate || state.committed.has(key) || isSubsumedIn(candidate, activePresent)) {
         state.held.delete(key)
       }
     }
-    for (const candidate of input.candidates) {
+    for (const candidate of eligible) {
       if (state.committed.has(candidate.key)) continue
-      if (isSubsumedIn(candidate, present)) continue
+      if (isSubsumedIn(candidate, activePresent)) continue
       state.held.set(candidate.key, {
         savedBytes: candidate.savedBytes,
         suffixBytesAfter: candidate.suffixBytesAfter,
@@ -171,6 +184,7 @@ export class CacheEpochs implements EpochDecider {
     if (!flushReason && pressureActive && preFlushHeldBytes >= input.knobs.minFlushBytes) {
       flushReason = "deep_clean"
     }
+    const flushRollback = flushReason ? captureFlushRollback(state, [...state.held.keys()]) : undefined
     if (flushReason) {
       for (const [key, cut] of state.held.entries()) state.committed.set(key, cut.noteText)
       state.held.clear()
@@ -179,12 +193,12 @@ export class CacheEpochs implements EpochDecider {
     if (pressure && lastTokens !== null) {
       updatePressureAdvisory(state, pressure, lastTokens, flushReason, preFlushHeldBytes, input.knobs.minFlushBytes)
     }
-    for (const candidate of input.candidates) {
+    for (const candidate of eligible) {
       if (state.committed.has(candidate.key) && isSubsumedIn(candidate, state.committed)) {
         state.committed.delete(candidate.key)
       }
     }
-    const apply = input.candidates
+    const apply = eligible
       .filter(
         (candidate) =>
           state.committed.has(candidate.key) && !isSubsumedIn(candidate, state.committed),
@@ -208,7 +222,16 @@ export class CacheEpochs implements EpochDecider {
       compacted,
       heldBytes: heldBytesOf(state),
       committedNotes,
+      ...(flushRollback ? { flushRollback } : {}),
     }
+  }
+
+  /** Rolls back a freshly flushed epoch after upstream HTTP 400 and quarantines its cut keys. */
+  rollbackFlush(sessionKey: string, rollback: EpochFlushRollback): boolean {
+    const state = this.sessions.get(sessionKey)
+    if (!state) return false
+    restoreFlushRollback(state, rollback)
+    return true
   }
 
   /** Associates an external caller session id (such as a Claude Code UUID) without altering epoch timestamps. */
@@ -225,18 +248,7 @@ export class CacheEpochs implements EpochDecider {
     pressure?: PressureThresholds,
     now = Date.now(),
   ): void {
-    const state = this.stateOf(sessionKey, now)
-    state.lastPromptTokens = promptTokens
-    if (!pressure) return
-    if (promptTokens < pressure.compactionAdviseAboveTokens) {
-      state.compactionRecommended = false
-      return
-    }
-    if (state.deepCleanApplied && state.held.size === 0) {
-      state.compactionRecommended = true
-      state.compactionCeilingTokens = pressure.compactionAdviseAboveTokens
-      state.compactionAutoCompact = pressure.autoCompact
-    }
+    applyObservedUsage(this.stateOf(sessionKey, now), promptTokens, pressure)
   }
 
   /** Tells whether a session should evaluate deep-clean rules (above threshold or already deep-cleaned in this epoch). */
@@ -255,15 +267,7 @@ export class CacheEpochs implements EpochDecider {
     now = Date.now(),
   ): void {
     if (!pressure) return
-    const state = this.stateOf(sessionKey, now)
-    const tokens = state.lastPromptTokens
-    if (tokens === undefined || tokens < pressure.deepCleanAboveTokens) return
-    state.deepCleanApplied = true
-    if (tokens >= pressure.compactionAdviseAboveTokens) {
-      state.compactionRecommended = true
-      state.compactionCeilingTokens = pressure.compactionAdviseAboveTokens
-      state.compactionAutoCompact = pressure.autoCompact
-    }
+    applyNoCutPressureCheck(this.stateOf(sessionKey, now), pressure)
   }
 
   /** Marks the current epoch's compaction advisory as acknowledged so hooks act at most once per epoch. */
@@ -349,6 +353,7 @@ export class CacheEpochs implements EpochDecider {
       committed: new Map(),
       held: new Map(),
       recalls: new Map(),
+      rejected: new Set(),
       holdCalls: 0,
       deepCleanApplied: false,
       compactionRecommended: false,
@@ -375,25 +380,4 @@ export class CacheEpochs implements EpochDecider {
       }
     }
   }
-}
-
-/** Clears epoch-scoped cuts, recalls, and compaction advisory flags on compaction or reset. */
-function resetSessionFields(state: SessionState): void {
-  state.committed.clear()
-  state.held.clear()
-  state.recalls.clear()
-  state.holdCalls = 0
-  state.deepCleanApplied = false
-  state.compactionRecommended = false
-  state.compactionAdvised = false
-  state.compactionCeilingTokens = undefined
-}
-
-/** Resets epoch fields and stale sizing/recency metadata so dead pre-compaction epochs never shadow new ones. */
-function clearSessionOnReset(state: SessionState): void {
-  resetSessionFields(state)
-  state.lastBytesIn = undefined
-  state.observedBytesIn = undefined
-  state.lastPromptTokens = undefined
-  state.lastCallAt = undefined
 }

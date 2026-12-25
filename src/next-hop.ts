@@ -1,6 +1,12 @@
+import type { ServerResponse } from "node:http"
+import { Readable, Transform } from "node:stream"
+import type { ReadableStream as NodeReadableStream } from "node:stream/web"
 import { Agent, fetch as undiciFetch } from "undici"
 import { outgoingHeaders } from "@cmoniq/cmoniq-logging"
 import { getLogger } from "./logging/logger.js"
+import { reportWarning } from "./logging/output.js"
+import { createUpstreamErrorTap } from "./upstream-error.js"
+import { createUsageTap, EMPTY_TOKEN_USAGE, type TokenUsage } from "./usage-tap.js"
 
 /**
  * The call to the next hop of a protocol.
@@ -232,6 +238,72 @@ export function answerHeaders(headers: Headers): Record<string, string> {
     answer[lower] = value
   })
   return answer
+}
+
+/**
+ * Hands the answer of the next hop to the caller as it came while passively tapping usage
+ * and bounded HTTP 400 error excerpts without buffering or delaying streaming bytes.
+ */
+export function writeAnswer(
+  response: ServerResponse,
+  upstream: Response,
+  release: () => void,
+  path: string,
+): Promise<{ usage: TokenUsage; errorExcerpt: string | null }> {
+  response.writeHead(upstream.status, answerHeaders(upstream.headers))
+  const body = upstream.body
+  if (!body) {
+    release()
+    response.end()
+    return Promise.resolve({ usage: EMPTY_TOKEN_USAGE, errorExcerpt: null })
+  }
+
+  const tap = createUsageTap(upstream.headers.get("content-type"))
+  const errorTap = createUpstreamErrorTap(upstream.status)
+  const stream = Readable.fromWeb(body as unknown as NodeReadableStream)
+  // PassThrough transform preserves native backpressure and ensures every chunk reaches both taps and caller.
+  const tapStream = new Transform({
+    transform(chunk, _encoding, callback) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string)
+      tap.push(buffer)
+      errorTap.push(buffer)
+      callback(null, chunk)
+    },
+  })
+
+  return new Promise<{ usage: TokenUsage; errorExcerpt: string | null }>((resolve) => {
+    let settled = false
+    const finish = (): void => {
+      if (settled) return
+      settled = true
+      release()
+      resolve({ usage: tap.finish(), errorExcerpt: errorTap.finish() })
+    }
+
+    const onError = (reason: unknown): void => {
+      const cause = asError(reason)
+      reportWarning(
+        "the stream from the next hop broke before the answer ended",
+        "squirrelevant.next_hop.stream_failed",
+        cause,
+        { path },
+      )
+      response.destroy()
+      finish()
+    }
+
+    stream.on("error", onError)
+    tapStream.on("error", onError)
+    tapStream.on("end", finish)
+    response.on("close", () => {
+      if (!settled && !response.writableEnded) {
+        stream.destroy()
+        tapStream.destroy()
+      }
+      finish()
+    })
+    stream.pipe(tapStream).pipe(response)
+  })
 }
 
 /**
