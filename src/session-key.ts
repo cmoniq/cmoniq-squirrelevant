@@ -43,9 +43,9 @@ export function headerSessionOf(
 }
 
 /**
- * Derives a deterministic hashed session key from normalized system text, first user message, and optional caller scope.
+ * Derives a deterministic hashed session key from leading system text, first user message, and optional caller scope.
  *
- * Volatile `x-anthropic-billing-header:` lines are stripped so per-request content hashes never split one session across epochs.
+ * Volatile `x-anthropic-billing-header:` lines and mid-conversation system/developer messages are excluded so turns stay in one epoch.
  */
 export function fallbackSessionKey(
   body: unknown,
@@ -75,7 +75,11 @@ function parseBodyIfNeeded(body: unknown): unknown {
   }
 }
 
-/** The prompt of the system of a call, as the two protocols carry it. */
+/**
+ * Extracts the top-level system prompt and any leading system or developer messages.
+ *
+ * Stops at the first non-system message so mid-conversation control or reminder messages never split a session key.
+ */
 function extractSystemText(body: Record<string, unknown>): string {
   const parts: string[] = []
   if (body.system !== undefined) {
@@ -84,8 +88,8 @@ function extractSystemText(body: Record<string, unknown>): string {
   }
   if (Array.isArray(body.messages)) {
     for (const entry of body.messages) {
-      if (!isRecord(entry)) continue
-      if (entry.role !== "system" && entry.role !== "developer") continue
+      if (!isRecord(entry)) break
+      if (entry.role !== "system" && entry.role !== "developer") break
       const text = contentToText(entry.content)
       if (text.length > 0) parts.push(text)
     }

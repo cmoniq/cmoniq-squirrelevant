@@ -124,6 +124,68 @@ test("TST-SRT-010: resolveSessionKey stays stable across Claude Code per-request
   assert.doesNotMatch(k1, /acct1|deadbeef|11111111/, "session key must never expose raw account or user metadata")
 })
 
+test("TST-SRT-010: resolveSessionKey ignores mid-conversation system and developer messages", () => {
+  const headers = { "x-claude-code-session-id": "788f7382-9aec-4a88-8df1-00160e305ff1" }
+  const system = [
+    { type: "text", text: "x-anthropic-billing-header: cc_version=2.1.358.62d; cc_entrypoint=cli;" },
+    { type: "text", text: "You are Claude Code, Anthropic's official CLI for Claude." },
+  ]
+  const firstUser = { role: "user", content: [{ type: "text", text: "read /etc/hostname and say hi" }] }
+  const claudeCall0 = {
+    model: "claude-opus-4-6",
+    system,
+    messages: [firstUser, { role: "system", content: [{ type: "text", text: "# Environment\nPrimary working directory: /repo" }] }],
+  }
+  const claudeCall1 = {
+    ...claudeCall0,
+    messages: [
+      ...claudeCall0.messages,
+      { role: "assistant", content: [{ type: "tool_use", id: "toolu_1", name: "Read", input: {} }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", content: "host" }] },
+      { role: "system", content: [{ type: "text", text: "Explanatory output style is active." }] },
+    ],
+  }
+  const claudeCall2 = {
+    ...claudeCall1,
+    messages: [
+      ...claudeCall1.messages,
+      { role: "assistant", content: [{ type: "tool_use", id: "toolu_2", name: "Read", input: {} }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_2", content: "os" }] },
+      { role: "system", content: "Explanatory output style is active." },
+    ],
+  }
+  assert.equal(resolveSessionKey(headers, claudeCall0), resolveSessionKey(headers, claudeCall1), "mid-conversation Anthropic role:system turn control must keep the same session key")
+  assert.equal(resolveSessionKey(headers, claudeCall1), resolveSessionKey(headers, claudeCall2), "subsequent mid-conversation role:system messages must keep the same session key")
+
+  const openaiTurn1 = {
+    model: "gpt-5",
+    messages: [
+      { role: "system", content: "Leading system prompt." },
+      { role: "developer", content: "Leading developer rules." },
+      { role: "user", content: "Refactor session-key.ts" },
+    ],
+  }
+  const openaiTurn2 = {
+    ...openaiTurn1,
+    messages: [
+      ...openaiTurn1.messages,
+      { role: "assistant", content: "Working on it." },
+      { role: "developer", content: "Mid-turn steering reminder." },
+      { role: "user", content: "Run tests." },
+    ],
+  }
+  const openaiDifferentLeading = {
+    ...openaiTurn1,
+    messages: [
+      { role: "system", content: "Different leading system prompt." },
+      { role: "developer", content: "Leading developer rules." },
+      { role: "user", content: "Refactor session-key.ts" },
+    ],
+  }
+  assert.equal(resolveSessionKey({}, openaiTurn1), resolveSessionKey({}, openaiTurn2), "mid-conversation OpenAI developer/system reminders must not change session key")
+  assert.notEqual(resolveSessionKey({}, openaiTurn1), resolveSessionKey({}, openaiDifferentLeading), "leading system/developer prompts must still distinguish distinct sessions")
+})
+
 test("TST-SRT-010: extractUsageFromPayload reads OpenAI, MiniMax/OpenRouter, and Anthropic shapes", () => {
   assert.deepEqual(
     extractUsageFromPayload({

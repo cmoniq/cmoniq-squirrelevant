@@ -176,20 +176,31 @@ test("TST-SRT-010/011: Claude Code requests with changing billing-header cch sha
       }),
   })
   const port = await gateway.listen(0)
-  const makeBody = (cch: string) =>
+  const makeBody = (cch: string, extraMessages: unknown[] = []) =>
     JSON.stringify({
       model: "claude-opus",
       metadata: { user_id: "user_abc_account_xyz_session_claude-e2e-1" },
       system: [
-        { type: "text", text: `x-anthropic-billing-header: cc_version=2.1.340; cc_entrypoint=cli; cch=${cch};` },
+        { type: "text", text: `x-anthropic-billing-header: cc_version=2.1.358; cc_entrypoint=cli; cch=${cch};` },
         { type: "text", text: "You are Claude Code." },
       ],
-      messages: [{ role: "user", content: contextWithArea() }],
+      messages: [
+        { role: "user", content: contextWithArea() },
+        { role: "system", content: [{ type: "text", text: "# Environment\nPrimary working directory: /repo" }] },
+        ...extraMessages,
+      ],
     })
 
-  // Turn 1 holds cuts; Turn 2 changes cch= but shares the same epoch and flushes cuts (keeping billing header intact).
+  // Turn 1 holds cuts; Turn 2 adds mid-conversation role:system control and changes cch= but shares the same epoch and flushes cuts.
   await callGateway(port, "/v1/messages", makeBody("11111"))
-  await callGateway(port, "/v1/messages", makeBody("22222"))
+  await callGateway(
+    port,
+    "/v1/messages",
+    makeBody("22222", [
+      { role: "assistant", content: "Checking." },
+      { role: "system", content: [{ type: "text", text: "Explanatory output style is active." }] },
+    ]),
+  )
   const forwarded1 = hop.calls[0]?.body.toString("utf8") ?? ""
   const forwarded2 = hop.calls[1]?.body.toString("utf8") ?? ""
 
