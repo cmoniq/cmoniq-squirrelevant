@@ -16,6 +16,8 @@ interface MessageLike {
   readonly content: unknown
 }
 
+const THINKING_BLOCK_TYPES = new Set(["thinking", "redacted_thinking"])
+
 function assertValidAnthropicMessages(messages: readonly MessageLike[]): void {
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index]!
@@ -32,17 +34,46 @@ function assertValidAnthropicMessages(messages: readonly MessageLike[]): void {
       message.content.length > 0,
       `messages[${index}] (${message.role}) content array must contain at least one block`,
     )
-    for (const part of message.content as Array<Record<string, unknown>>) {
+    const blocks = message.content as Array<Record<string, unknown>>
+    for (const part of blocks) {
       if (part["type"] === "text") {
         assert.ok(
           typeof part["text"] === "string" && part["text"].trim().length > 0,
           `messages[${index}] (${message.role}) text block must remain non-empty`,
         )
       }
+      if (part["type"] === "tool_result") {
+        const inner = part["content"]
+        if (typeof inner === "string") {
+          assert.ok(
+            inner.trim().length > 0,
+            `messages[${index}] tool_result string content must remain non-empty (is_error=${String(part["is_error"])})`,
+          )
+        } else if (Array.isArray(inner)) {
+          assert.ok(
+            inner.length > 0,
+            `messages[${index}] tool_result array content must contain at least one block (is_error=${String(part["is_error"])})`,
+          )
+          for (const child of inner as Array<Record<string, unknown>>) {
+            if (child["type"] === "text") {
+              assert.ok(
+                typeof child["text"] === "string" && child["text"].trim().length > 0,
+                `messages[${index}] tool_result inner text block must remain non-empty`,
+              )
+            }
+          }
+        }
+      }
+    }
+    if (message.role === "assistant") {
+      assert.ok(
+        blocks.some((part) => !THINKING_BLOCK_TYPES.has(String(part["type"]))),
+        `messages[${index}] (assistant) must contain at least one non-thinking block`,
+      )
     }
     if (isSystem) {
       assert.ok(
-        (message.content as Array<Record<string, unknown>>).some(
+        blocks.some(
           (part) => part["type"] !== "text" || (typeof part["text"] === "string" && part["text"].trim().length > 0),
         ),
         `messages[${index}] (${message.role}) must contain at least one non-empty block`,
@@ -216,11 +247,121 @@ test("TST-SRT-016: terraform-only mid-conversation role:system message is remove
   assertValidAnthropicMessages(messages)
 })
 
+test("TST-SRT-001/003: area cut spanning is_error tool_results, thinking+text assistant turns, and role:tool keeps valid non-empty shapes", () => {
+  const body = {
+    model: "claude-opus-5-6",
+    messages: [
+      {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: [
+              landmark("rattorney.message", "msg-10", "cmon-rattorney-444444444444"),
+              "start of closed area",
+              landmark("rattorney.request", "req-10", "cmon-rattorney-555555555555"),
+              "request text",
+            ].join("\n"),
+          },
+        ],
+      },
+      {
+        role: "assistant",
+        content: [
+          { type: "tool_use", id: "toolu_err_str", name: "Bash", input: { command: "python3 missing.py" } },
+          { type: "tool_use", id: "toolu_err_arr", name: "mcp__rattorney__read_request", input: {} },
+          { type: "tool_use", id: "toolu_err_img", name: "Read", input: { path: "shot.png" } },
+        ],
+      },
+      {
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "toolu_err_str",
+            is_error: true,
+            content: "Exit code 1\nTraceback (most recent call last):\nKeyError: 'timestamp'",
+          },
+          {
+            type: "tool_result",
+            tool_use_id: "toolu_err_arr",
+            is_error: true,
+            content: [{ type: "text", text: "REFUSED: request reading rejected" }],
+          },
+          {
+            type: "tool_result",
+            tool_use_id: "toolu_err_img",
+            is_error: true,
+            content: [
+              { type: "text", text: "image read error detail" },
+              { type: "image", source: { type: "base64", media_type: "image/png", data: "AA==" } },
+            ],
+          },
+        ],
+      },
+      {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "deep reasoning", signature: "sig-keep" },
+          { type: "text", text: "assistant answer inside closed area without tool_use" },
+        ],
+      },
+      {
+        role: "tool",
+        tool_call_id: "call_openai_1",
+        content: "Exit code 1\nopenai tool error inside closed area",
+      },
+      {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: [
+              landmark("rattorney.decision", "req-10", "cmon-rattorney-666666666666"),
+              "next active turn",
+            ].join("\n"),
+          },
+        ],
+      },
+    ],
+  }
+
+  applyContextControl(body, { keepKinds: [] })
+  const messages = body.messages as MessageLike[]
+
+  const toolResults = messages[2]!.content as Array<Record<string, unknown>>
+  assert.equal(toolResults[0]!["is_error"], true)
+  assert.equal(toolResults[0]!["content"], "[pruned]")
+
+  assert.equal(toolResults[1]!["is_error"], true)
+  assert.deepEqual(toolResults[1]!["content"], [{ type: "text", text: "[pruned]" }])
+
+  assert.equal(toolResults[2]!["is_error"], true)
+  assert.deepEqual(toolResults[2]!["content"], [
+    { type: "image", source: { type: "base64", media_type: "image/png", data: "AA==" } },
+  ])
+
+  const thinkingAssistant = messages[3]!.content as Array<Record<string, unknown>>
+  assert.deepEqual(
+    thinkingAssistant.map((block) => block["type"]),
+    ["thinking", "text"],
+  )
+  assert.equal(thinkingAssistant[0]!["signature"], "sig-keep")
+  assert.equal(thinkingAssistant[1]!["text"], "[pruned]")
+
+  assert.equal(messages[4]!.role, "tool")
+  assert.equal(messages[4]!.content, "[pruned]")
+
+  assertValidAnthropicMessages(messages)
+})
+
 test("TST-SRT-003: untouched messages with pre-existing empty content are not altered when untouched by cuts", () => {
   const body = {
     model: "claude-opus-5-6",
     messages: [
       { role: "system", content: [] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_ok", content: "" }] },
+      { role: "assistant", content: [{ type: "thinking", thinking: "raw", signature: "sig-raw" }] },
       { role: "user", content: "plain turn without marks" },
     ],
   }

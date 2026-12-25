@@ -12,11 +12,14 @@ import type { ToolResultSpan } from "./standalone.js"
 /** Byte size of the newline delimiter separating flattened transcript lines. */
 const NEWLINE_BYTES = 1
 
-/** Minimal non-empty placeholder preserving role alternation when a user/assistant turn is fully pruned. */
+/** Minimal non-empty placeholder preserving role alternation and tool-result validity when pruned. */
 export const PRUNED_SLOT_PLACEHOLDER = "[pruned]"
 
 /** Roles whose messages may be dropped cleanly when cuts empty all of their content blocks. */
 const DROPPABLE_SYSTEM_ROLES = new Set(["system", "developer"])
+
+/** Assistant reasoning block types that cannot stand alone without a non-thinking output block. */
+const THINKING_BLOCK_TYPES = new Set(["thinking", "redacted_thinking"])
 
 /** A readable and writable text location inside a parsed model call payload. */
 export interface TextSlot {
@@ -177,7 +180,7 @@ export function sanitizeEmptiedMessages(
       if (!emptiedHolders.has(message) || content.trim().length > 0) continue
       if (isSystem) {
         removedMessages.add(messageIndex)
-      } else if (role !== "tool") {
+      } else {
         message["content"] = PRUNED_SLOT_PLACEHOLDER
       }
       continue
@@ -195,21 +198,13 @@ export function sanitizeEmptiedMessages(
         removedTopBlock = true
         continue
       }
-      if (part["type"] === "tool_result" && Array.isArray(part["content"])) {
-        part["content"] = part["content"].filter(
-          (inner) => !(isRecord(inner) && inner["type"] === "text" && emptiedHolders.has(inner)),
-        )
+      if (part["type"] === "tool_result") {
+        sanitizeEmptiedToolResult(part, emptiedHolders)
       }
       kept.push(part)
     }
     if (!removedTopBlock) continue
-    const hasUsableBlock = kept.some(
-      (part) =>
-        !isRecord(part) ||
-        part["type"] !== "text" ||
-        (typeof part["text"] === "string" && part["text"].trim().length > 0),
-    )
-    if (kept.length === 0 || (isSystem && !hasUsableBlock)) {
+    if (kept.length === 0 || (isSystem && !hasUsableBlock(kept))) {
       if (isSystem) {
         removedMessages.add(messageIndex)
       } else {
@@ -217,12 +212,59 @@ export function sanitizeEmptiedMessages(
       }
       continue
     }
+    if (role === "assistant" && kept.every(isThinkingBlock)) {
+      kept.push({ type: "text", text: PRUNED_SLOT_PLACEHOLDER })
+    }
     message["content"] = kept
   }
 
   if (removedMessages.size > 0) {
     body["messages"] = messages.filter((_, index) => !removedMessages.has(index))
   }
+}
+
+/** Keeps a pruned `tool_result` block non-empty so `is_error: true` results stay schema-valid. */
+function sanitizeEmptiedToolResult(
+  part: Record<string, unknown>,
+  emptiedHolders: ReadonlySet<Record<string, unknown>>,
+): void {
+  const inner = part["content"]
+  if (typeof inner === "string") {
+    if (emptiedHolders.has(part) && inner.trim().length === 0) {
+      part["content"] = PRUNED_SLOT_PLACEHOLDER
+    }
+    return
+  }
+  if (!Array.isArray(inner)) return
+  let removedInner = false
+  const kept: unknown[] = []
+  for (const child of inner) {
+    if (isRecord(child) && emptiedHolders.has(child)) {
+      removedInner = true
+      continue
+    }
+    kept.push(child)
+  }
+  if (!removedInner) return
+  part["content"] =
+    kept.length === 0 || !hasUsableBlock(kept)
+      ? [{ type: "text", text: PRUNED_SLOT_PLACEHOLDER }]
+      : kept
+}
+
+/** Tells whether a content block list holds at least one non-empty text or non-text block. */
+function hasUsableBlock(blocks: readonly unknown[]): boolean {
+  return blocks.some(
+    (part) =>
+      !isRecord(part) ||
+      part["type"] !== "text" ||
+      (typeof part["text"] === "string" && part["text"].trim().length > 0),
+  )
+}
+
+/** Tells whether a block is an Anthropic extended-thinking block. */
+function isThinkingBlock(part: unknown): boolean {
+  return isRecord(part) && typeof part["type"] === "string" && THINKING_BLOCK_TYPES.has(part["type"])
 }
 
 /** Creates one read/write slot bound to a property on `holder`. */
