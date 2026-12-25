@@ -48,3 +48,8 @@ export function reportWarning(
 export function reportNote(message: string, event: string, fields?: Record<string, unknown>): void {
   getLogger().info(message, { event, ...fields })
 }
+
+/** Reports a low-noise diagnostic line kept out of WARN/ERROR severity buckets. */
+export function reportDebug(message: string, event: string, fields?: Record<string, unknown>): void {
+  getLogger().debug(message, { event, ...fields })
+}

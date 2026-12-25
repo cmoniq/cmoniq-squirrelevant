@@ -322,15 +322,17 @@ export class CacheEpochs implements EpochDecider {
     }
   }
 
-  /** Clears in-memory epoch, recall, and advisory state for a session on explicit compaction reset. */
+  /** Clears in-memory epoch, recall, and advisory state for a session (or caller scope) on compaction reset. */
   resetSession(id: string): string | null {
     const resolved = this.resolveSessionId(id)
     if (!resolved) return null
-    const state = this.sessions.get(resolved)
-    if (!state) return null
-    resetSessionFields(state)
-    state.lastBytesIn = undefined
-    state.lastPromptTokens = undefined
+    if (this.sessions.has(id)) {
+      clearSessionOnReset(this.sessions.get(id)!)
+      return resolved
+    }
+    for (const state of this.sessions.values()) {
+      if (state.callerScope === id) clearSessionOnReset(state)
+    }
     return resolved
   }
 
@@ -385,4 +387,13 @@ function resetSessionFields(state: SessionState): void {
   state.compactionRecommended = false
   state.compactionAdvised = false
   state.compactionCeilingTokens = undefined
+}
+
+/** Resets epoch fields and stale sizing/recency metadata so dead pre-compaction epochs never shadow new ones. */
+function clearSessionOnReset(state: SessionState): void {
+  resetSessionFields(state)
+  state.lastBytesIn = undefined
+  state.observedBytesIn = undefined
+  state.lastPromptTokens = undefined
+  state.lastCallAt = undefined
 }

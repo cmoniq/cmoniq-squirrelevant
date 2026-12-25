@@ -8,7 +8,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import type { SquirrelevantConfig } from "./config.js"
 import type { CacheEpochs, CompactionAdvisory, SessionRecallRecord } from "./epoch.js"
-import { reportNote, reportRefusal } from "./logging/output.js"
+import { reportDebug, reportNote, reportWarning } from "./logging/output.js"
 import { RecallStore } from "./recall-store.js"
 
 /** Base route prefix for loopback session status and reset endpoints. */
@@ -202,14 +202,18 @@ function decodeSegment(segment: string): string {
   }
 }
 
-/** Logs a session endpoint refusal and writes a structured JSON error answer. */
+/** Logs a session endpoint refusal (404 at DEBUG, 405 at WARN) and writes a structured JSON answer. */
 function refuseSessionRequest(
   response: ServerResponse,
   status: number,
   kind: string,
   message: string,
 ): void {
-  reportRefusal(message, "squirrelevant.session.refused")
+  if (status === 404) {
+    reportDebug(message, "squirrelevant.session.not_found")
+  } else {
+    reportWarning(message, "squirrelevant.session.refused")
+  }
   writeJson(response, status, { error: { kind, message } })
 }
 
