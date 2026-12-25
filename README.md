@@ -36,7 +36,7 @@
 - **Why** — Waits for the cache to pay off · Nothing is ever lost · Reversible setup · Live, fail-safe config → [more](#why-squirrelevant)
 - **Better with** — <img src="./assets/companions/rizzstructions.svg" alt="" width="20" height="20" align="absmiddle" /> rizzstructions · <img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" /> rattorney → [gains](#better-with-cmoniq)
 - **Start** — `npm install -g @cmoniq/cmoniq-squirrelevant` then `squirrelevant init --yes` → [Get Started](#get-started)
-- **Surface** — `POST /v1/chat/completions` · `POST /v1/messages` · `GET /recall/<id>` · `GET /health` → [Gateway Surface](#gateway-surface)
+- **Surface** — `POST /v1/chat/completions` · `POST /v1/messages` · `GET /recall/<id>` · `GET /sessions/<id>` · `POST /sessions/<id>/reset`, `/ack-advisory` · `GET /health` → [Gateway Surface](#gateway-surface)
 <!-- /generated -->
 
 <!-- diagram-spec: ./assets/architecture.json -->
@@ -115,21 +115,24 @@ squirrelevant doctor --json                   # 4. Verify routing, self-loop gua
 
 ## Gateway Surface
 
-squirrelevant exposes four loopback routes and refuses everything else (as well as bodies over 16&nbsp;MiB):
+squirrelevant exposes loopback proxy, recall, session-coordination, and health routes and refuses everything else (as well as bodies over 16&nbsp;MiB):
 
 | Route | Purpose |
 | :--- | :--- |
 | `POST /v1/chat/completions` | OpenAI-compatible chat completions (direct providers or upstream proxies) |
 | `POST /v1/messages` | Anthropic Messages API (Claude Code and Anthropic SDK callers) |
 | `GET /recall/<id>` | Returns the exact text removed under `<id>` from the local recall store |
+| `GET /sessions/<id>` | Returns live token count, held cuts, compaction advisory state, and TTL-verified recall pointers |
+| `POST /sessions/<id>/reset`, `/ack-advisory` | Resets in-memory epoch state after IDE compaction or acknowledges a once-per-epoch compaction advisory |
 | `GET /health` | Returns `200` JSON liveness status without emitting a model-call warning |
 
 <details>
-<summary><strong>How the two pruning layers and the cache-aware epoch work</strong></summary>
+<summary><strong>How the pruning layers, cache-aware epochs, and compaction coordination work</strong></summary>
 
 1. **Standalone protocol rules** *(no prompt markers required)*: cut superseded reads of the same file range (`duplicateFileReads`) and large, aged tool results (`bulkyToolOutputs`).
 2. **Marked context control** *(optional)*: cut marked areas and sections that upstream agent harnesses — such as the [Cmoniq companions](#better-with-cmoniq) — write into the prompt, while preserving the configured `keepKinds`.
-3. **Break-even epoch scheduler**: holds cuts in memory per session so forwarded prefixes stay byte-identical until `cacheTtlSeconds` expires, the projected cache-read savings exceed the suffix rewrite cost, or a safety bound (`maxDeferredBytes` / `maxHoldCalls`) triggers. See [docs/reference.md](docs/reference.md) for the exact formula and all 9 knobs.
+3. **Break-even epoch scheduler & high-pressure deep clean**: holds cuts in memory per session so forwarded prefixes stay byte-identical until `cacheTtlSeconds` expires, the projected cache-read savings exceed the suffix rewrite cost, or a safety bound (`maxDeferredBytes` / `maxHoldCalls`) triggers. Under opt-in per-route/per-model `pressure` thresholds, runs one atomic lossless `deep_clean` (stricter tool-output pruning plus aged bulky assistant prose archived behind `msg:<hash>` previews) and flags `compaction.recommended = true` in the same boundary if context still exceeds ceiling.
+4. **IDE compaction hook (`@cmoniq/cmoniq-ide-adapter`)**: preserves capped, live-verified `squirrelevant recall <id>` pointers across compaction, resets epoch state afterward, and triggers OpenCode's native `ctx.session.compact` when `autoCompact: true` (falling back to a once-per-epoch `/compact` nudge on Claude Code, Codex, and Antigravity). See [docs/reference.md](docs/reference.md) for the exact formulas and all knobs.
 
 </details>
 

@@ -5,16 +5,16 @@
 Cache-aware context pruning proxy for AI coding agents (OpenAI-compatible and Anthropic APIs), running on 127.0.0.1. Enters transparent byte-for-byte passthrough whenever `config.switch` is `false`, `CMONIQ_DISABLED=1`, or `cmoniq-tools.json` disables Cmoniq globally or `tools.squirrelevant`.
 
 ## Entry points
-- [README](README.md): Overview, the claim, gateway routes (`/v1/chat/completions`, `/v1/messages`, `/recall/<id>`, `/health`) and companion tools.
-- [Quickstart guide](docs/quickstart.md): 5-minute install, copy-paste agent setup prompt, tuning recipe, recall, and clean uninstall.
-- [Technical reference](docs/reference.md): Complete CLI flags, exit codes, JSON schema, cache-epoch math, structured log events, systemd unit, and TypeScript API.
+- [README](README.md): Overview, the claim, gateway routes (`/v1/chat/completions`, `/v1/messages`, `/recall/<id>`, `/sessions/<id>`, `/health`) and companion tools.
+- [Quickstart guide](docs/quickstart.md): 5-minute install, copy-paste agent setup prompt, tuning recipe, OpenCode cheaper-model compaction setup, recall, and clean uninstall.
+- [Technical reference](docs/reference.md): Complete CLI flags, exit codes, JSON schema (including `pressure` and `compaction`), cache-epoch math, loopback session API, structured log events, systemd unit, and TypeScript API.
 - [Install skill](skills/install-squirrelevant/SKILL.md): Self-contained bootstrap procedure for install, `init`, `doctor`, `update`, and `uninstall`.
 - [Architecture diagram spec](assets/architecture.json): Machine-readable flow topology (coding agent, loopback proxy stages, model providers, local recall store).
 
 ## Agent CLI commands
-- `squirrelevant init --yes --json`: Chain existing IDE upstreams through the local proxy with a reversible backup, install bundled skills, and turn cuts on.
-- `squirrelevant update --json`: Refresh consumer routing, bundled skills, and tools registry while keeping your existing config and backup.
-- `squirrelevant doctor --json`: Verify config, loopback reachability, self-loop guard, recall store, IDE routing, tools registry, and bundled skills.
+- `squirrelevant init --yes --json`: Chain existing IDE upstreams through the local proxy with a reversible backup, register IDE hooks and shared plugin slots, install bundled skills, and turn cuts on.
+- `squirrelevant update --json`: Refresh consumer routing, IDE hooks, bundled skills, and tools registry while keeping your existing config and backup.
+- `squirrelevant doctor --json`: Verify config, loopback reachability, self-loop guard, recall store, IDE routing, tools registry, IDE hooks, and bundled skills.
 - `squirrelevant check --json`: Validate configuration without starting the server.
 - `squirrelevant recall <id> --json`: Retrieve the exact original text of a cut block by ID.
 - `squirrelevant uninstall --json`: Restore prior IDE upstreams from backup, remove bundled skills, and unregister the tool.

@@ -42,7 +42,7 @@ squirrelevant serve &
 squirrelevant doctor --json
 ```
 
-Inspect every entry in `checks[]` (`configuration`, `gateway`, `self loop`, `recall store`, `ide routing`, `tools registry`, `skills`). If any check reports `ok: false`, run its `remediation` command and re-run `squirrelevant doctor --json`.
+Inspect every entry in `checks[]` (`configuration`, `gateway`, `self loop`, `recall store`, `ide routing`, `tools registry`, `ide hooks`, `skills`). If any check reports `ok: false`, run its `remediation` command and re-run `squirrelevant doctor --json`.
 
 ## 4. Update
 

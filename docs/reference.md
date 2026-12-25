@@ -26,6 +26,9 @@ The gateway binds exclusively to loopback (`127.0.0.1`). Requests exceeding **16
 | `POST /v1/messages` | Forwards Anthropic Messages API calls to the configured next hop after context control |
 | `POST /<upstream>/v1/chat/completions`, `POST /<upstream>/v1/messages` | Forwards calls to the named entry in `upstreams[<upstream>]` after context control |
 | `GET /recall/<id>` | Returns the original text stored under `<id>` from the local recall store |
+| `GET /sessions/<id>` | Returns live prompt tokens, held cuts, compaction advisory state, and TTL-verified `activeRecallIds` for `<id>` |
+| `POST /sessions/<id>/reset` | Clears in-memory epoch, recall, and advisory state for `<id>` after IDE compaction |
+| `POST /sessions/<id>/ack-advisory` | Marks the current epoch's compaction advisory acknowledged so IDE hooks fire at most once per epoch |
 | `GET /health` | Returns `200` JSON liveness status (`{ ok, status, service, switched, uptimeSeconds }`) without logging a model-call outcome |
 
 ---
@@ -37,11 +40,11 @@ squirrelevant serve [--config <path>]                                  serve the
 squirrelevant check [--config <path>] [--json]                         check the configuration and print what it would do
 squirrelevant recall <id> [--config <path>] [--json]                   print what the control cut under that id
 squirrelevant init [--config <path>] [--port <n>] [--upstream-openai <url>] [--upstream-anthropic <url>] [--ide auto|opencode|claude-code|none] [--yes] [--force] [--json]
-                                                                       chain existing IDE upstreams through squirrelevant, write config + backup, and install bundled skills
+                                                                       chain existing IDE upstreams through squirrelevant, write config + backup, register IDE hooks, and install bundled skills
 squirrelevant update [--config <path>] [--ide auto|opencode|claude-code|none] [--json]
-                                                                       refresh consumer routing, bundled skills, and tools registry without overwriting config
-squirrelevant uninstall [--config <path>] [--purge] [--json]           restore prior IDE upstreams from backup, remove bundled skills, and remove tools registry entry (`--purge` also deletes config and recall store)
-squirrelevant doctor [--config <path>] [--json]                        verify config, loopback reachability, self-loop absence, recall store, IDE routing, tools registry, and bundled skills
+                                                                       refresh consumer routing, IDE hooks, bundled skills, and tools registry without overwriting config
+squirrelevant uninstall [--config <path>] [--purge] [--json]           restore prior IDE upstreams from backup, remove bundled skills and unused IDE plugin slots, and remove tools registry entry (`--purge` also deletes config and recall store)
+squirrelevant doctor [--config <path>] [--json]                        verify config, loopback reachability, self-loop absence, recall store, IDE routing, tools registry, IDE hooks, and bundled skills
 squirrelevant telemetry [status|preview|enable|mute|disable|reset-id] [--json]
                                                                        inspect, preview, enable, mute, disable, or rotate optional anonymous telemetry (`dailyPulse` defaults to off)
 squirrelevant feedback [--rating 1-5] [--category <cat>] [--summary <text>] [--origin human|agent_assisted] [--dry-run|--send] [--json]
@@ -82,8 +85,9 @@ squirrelevant version                                                  print ver
 | `keepKinds` | Section kinds preserved in place when an enclosing area is cut | `[]` |
 | `retentionSeconds` | Retention duration for stored recall entries in seconds | `2592000` (30 days) |
 | `storePath` | Directory for locally archived pruned blocks (expands a leading `~`) | `~/.local/state/squirrelevant/recall` |
-| `cache` | Prefix-cache scheduling policy and per-route overrides (`cache.routes`) | See below |
+| `cache` | Prefix-cache scheduling policy and per-route overrides (`cache.routes`, including optional `pressure`) | See below |
 | `standalone` | Protocol-level pruning rules requiring no prompt markers | See below |
+| `compaction` | Bounded active recall pointer preservation cap (`maxPreservedRecallIds`) | `{ "maxPreservedRecallIds": 10 }` |
 
 <details>
 <summary><strong>Full example <code>config.json</code></strong> (click to expand)</summary>
@@ -123,6 +127,9 @@ Every field with its default. `squirrelevant init` writes a file like this one b
       "minBytes": 2048,
       "minAgeTurns": 3
     }
+  },
+  "compaction": {
+    "maxPreservedRecallIds": 10
   }
 }
 ```

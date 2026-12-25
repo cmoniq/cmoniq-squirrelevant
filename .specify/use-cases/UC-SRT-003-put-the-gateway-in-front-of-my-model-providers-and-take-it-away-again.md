@@ -9,8 +9,8 @@ ai_reason: "Added to match UC-SRT-003 in system-requirements/squirrelevant.md (S
 
 # UC-SRT-003 — Put the gateway in front of my model providers, and take it away again without breaking what was there
 
-> **Status:** Built. The rows SRQ-SRT-013, 014, 015, 017, and 018 are implemented and their tests pass.
+> **Status:** Built. The rows SRQ-SRT-013, 014, 015, 017, 018, and 020 are implemented and their tests pass.
 >
 > **Required by:** [PRQ-SRT-001](../intent/PRQ-SRT-001-the-context-of-every-model-call-is-always-controlled.md)
 
-The rows are SRQ-SRT-013, 014, 015, 017, and 018 in [the system requirements](../system-requirements/squirrelevant.md).
+The rows are SRQ-SRT-013, 014, 015, 017, 018, and 020 in [the system requirements](../system-requirements/squirrelevant.md).
