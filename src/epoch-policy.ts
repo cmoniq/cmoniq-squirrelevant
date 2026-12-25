@@ -129,12 +129,16 @@ export function suffixAfterEarliestOf(state: EpochPolicyState): number {
 /** Mutable pressure and advisory flags held on a session state object. */
 export interface PressureFlagState {
   deepCleanApplied: boolean
+  deepCleanArmed: boolean
   compactionRecommended: boolean
   compactionAdvised: boolean
   compactionAutoCompact: boolean
   compactionCeilingTokens?: number
   lastPromptTokens?: number
 }
+
+/** Fraction of `deepCleanAboveTokens` tokens must drop to before re-arming another forced `deep_clean`. */
+export const DEEP_CLEAN_REARM_RATIO = 0.9
 
 /** Updates Stage 2/3 deep-clean and compaction advisory flags on a single boundary (SRQ-SRT-021). */
 export function updatePressureAdvisory(
@@ -147,6 +151,7 @@ export function updatePressureAdvisory(
 ): void {
   if (flushReason === "deep_clean") {
     state.deepCleanApplied = true
+    state.deepCleanArmed = false
     const estimatedSavedTokens = Math.round(preFlushHeldBytes / pressure.estimatedBytesPerToken)
     const estimatedPostClean = Math.max(0, lastTokens - estimatedSavedTokens)
     if (estimatedPostClean >= pressure.compactionAdviseAboveTokens) {
@@ -160,6 +165,7 @@ export function updatePressureAdvisory(
   }
   if (lastTokens >= pressure.deepCleanAboveTokens && preFlushHeldBytes < minFlushBytes) {
     state.deepCleanApplied = true
+    state.deepCleanArmed = false
     if (lastTokens >= pressure.compactionAdviseAboveTokens) {
       state.compactionRecommended = true
       state.compactionCeilingTokens = pressure.compactionAdviseAboveTokens
@@ -187,6 +193,7 @@ export interface EpochFlushRollback {
   readonly recalls: ReadonlyMap<string, SessionRecallRecord>
   readonly holdCalls: number
   readonly deepCleanApplied: boolean
+  readonly deepCleanArmed: boolean
   readonly compactionRecommended: boolean
   readonly compactionAdvised: boolean
   readonly compactionAutoCompact: boolean
@@ -217,6 +224,7 @@ export function captureFlushRollback(
     recalls: new Map(state.recalls),
     holdCalls: state.holdCalls,
     deepCleanApplied: state.deepCleanApplied,
+    deepCleanArmed: state.deepCleanArmed,
     compactionRecommended: state.compactionRecommended,
     compactionAdvised: state.compactionAdvised,
     compactionAutoCompact: state.compactionAutoCompact,
@@ -242,6 +250,7 @@ export function restoreFlushRollback(
   for (const key of rollback.flushedKeys) state.rejected.add(key)
   state.holdCalls = state.held.size > 0 ? rollback.holdCalls : 0
   state.deepCleanApplied = rollback.deepCleanApplied
+  state.deepCleanArmed = rollback.deepCleanArmed
   state.compactionRecommended = rollback.compactionRecommended
   state.compactionAdvised = rollback.compactionAdvised
   state.compactionAutoCompact = rollback.compactionAutoCompact
@@ -256,12 +265,13 @@ export function resetSessionFields(state: ResettableSessionState): void {
   state.rejected.clear()
   state.holdCalls = 0
   state.deepCleanApplied = false
+  state.deepCleanArmed = true
   state.compactionRecommended = false
   state.compactionAdvised = false
   state.compactionCeilingTokens = undefined
 }
 
-/** Updates session prompt-token usage and refreshes compaction advisory flags. */
+/** Updates session prompt-token usage and refreshes deep-clean arming and compaction advisory flags. */
 export function applyObservedUsage(
   state: ResettableSessionState,
   promptTokens: number,
@@ -269,11 +279,16 @@ export function applyObservedUsage(
 ): void {
   state.lastPromptTokens = promptTokens
   if (!pressure) return
+  if (promptTokens <= pressure.deepCleanAboveTokens * DEEP_CLEAN_REARM_RATIO) {
+    state.deepCleanArmed = true
+  }
   if (promptTokens < pressure.compactionAdviseAboveTokens) {
     state.compactionRecommended = false
     return
   }
-  if (state.deepCleanApplied && state.held.size === 0) {
+  const estimatedSavedFromHeld = Math.round(heldBytesOf(state) / pressure.estimatedBytesPerToken)
+  const estimatedPostHeld = Math.max(0, promptTokens - estimatedSavedFromHeld)
+  if (state.deepCleanApplied && (state.held.size === 0 || estimatedPostHeld >= pressure.compactionAdviseAboveTokens)) {
     state.compactionRecommended = true
     state.compactionCeilingTokens = pressure.compactionAdviseAboveTokens
     state.compactionAutoCompact = pressure.autoCompact

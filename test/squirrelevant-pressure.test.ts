@@ -14,8 +14,9 @@ import {
 } from "@cmoniq/cmoniq-ide-adapter"
 import { createLogger } from "@cmoniq/cmoniq-logging"
 import { assistantRecallId } from "../src/assistant-cuts.js"
-import { DEFAULT_CACHE_KNOBS, readCacheConfig } from "../src/cache-config.js"
+import { DEFAULT_CACHE_KNOBS, readCacheConfig, type CacheKnobs } from "../src/cache-config.js"
 import { applyContextControl } from "../src/context.js"
+import { CacheEpochs } from "../src/epoch.js"
 import { createSquirrelevantTool } from "../src/ide-hook.js"
 import {
   DEFAULT_DEEP_STANDALONE_CONFIG,
@@ -279,4 +280,117 @@ test("TST-SRT-021: deep_clean amortizes cache reset, keeps prefix stable after t
     await hop.close()
     rmSync(storeDir, { recursive: true, force: true })
   }
+})
+
+test("TST-SRT-021: deep_clean flushes once above threshold, holds subsequent small cuts without cache thrash, and re-arms after headroom recovers", () => {
+  const epochs = new CacheEpochs()
+  const sessionKey = "ses-no-thrash"
+  const knobs: CacheKnobs = {
+    ...DEFAULT_CACHE_KNOBS,
+    cachePolicy: "cache-aware",
+    minFlushBytes: 4096,
+    maxDeferredBytes: 1_048_576,
+    maxHoldCalls: 48,
+    expectedHorizonCalls: 10,
+    cacheWriteMultiplier: 1.25,
+    cacheReadMultiplier: 0.1,
+  }
+  const pressure = pressureConfig({
+    deepCleanAboveTokens: 280_000,
+    compactionAdviseAboveTokens: 340_000,
+    estimatedBytesPerToken: 4,
+  })
+
+  // Prime usage above deepCleanAboveTokens (295k >= 280k).
+  epochs.recordUsage(sessionKey, 295_000, pressure, 1_000)
+
+  // First crossing: flushes held cuts once as reason=deep_clean.
+  const first = epochs.decide({
+    sessionKey,
+    knobs,
+    pressure,
+    candidates: [{ key: "cut-initial", savedBytes: 80_000, suffixBytesAfter: 1_000_000 }],
+    bytesIn: 1_200_000,
+    now: 2_000,
+  })
+  assert.equal(first.flushed, true)
+  assert.equal(first.flushReason, "deep_clean")
+  assert.deepEqual(first.apply, ["cut-initial"])
+
+  // Post-clean tokens remain above 280k (290k): small 6 KB cuts MUST be held, NOT re-flushed!
+  epochs.recordUsage(sessionKey, 290_000, pressure, 3_000)
+  const second = epochs.decide({
+    sessionKey,
+    knobs,
+    pressure,
+    candidates: [
+      { key: "cut-initial", savedBytes: 80_000, suffixBytesAfter: 1_000_000 },
+      { key: "cut-small-1", savedBytes: 6_000, suffixBytesAfter: 900_000 },
+    ],
+    bytesIn: 1_220_000,
+    now: 4_000,
+  })
+  assert.equal(second.flushed, false, "must not re-flush every 4 KB while deep_clean is disarmed")
+  assert.deepEqual(second.held, ["cut-small-1"])
+
+  // Another small 6 KB cut at 300k: still held cleanly to protect the 300k prompt cache.
+  epochs.recordUsage(sessionKey, 300_000, pressure, 5_000)
+  const third = epochs.decide({
+    sessionKey,
+    knobs,
+    pressure,
+    candidates: [
+      { key: "cut-initial", savedBytes: 80_000, suffixBytesAfter: 1_000_000 },
+      { key: "cut-small-1", savedBytes: 6_000, suffixBytesAfter: 900_000 },
+      { key: "cut-small-2", savedBytes: 6_000, suffixBytesAfter: 850_000 },
+    ],
+    bytesIn: 1_240_000,
+    now: 6_000,
+  })
+  assert.equal(third.flushed, false)
+  assert.deepEqual(third.held, ["cut-small-1", "cut-small-2"])
+
+  // Boundary wobble (275k > 252k hysteresis floor, then back to 285k) stays disarmed.
+  epochs.recordUsage(sessionKey, 275_000, pressure, 7_000)
+  epochs.recordUsage(sessionKey, 285_000, pressure, 8_000)
+  const wobble = epochs.decide({
+    sessionKey,
+    knobs,
+    pressure,
+    candidates: [
+      { key: "cut-initial", savedBytes: 80_000, suffixBytesAfter: 1_000_000 },
+      { key: "cut-small-1", savedBytes: 6_000, suffixBytesAfter: 900_000 },
+      { key: "cut-small-2", savedBytes: 6_000, suffixBytesAfter: 850_000 },
+    ],
+    bytesIn: 1_245_000,
+    now: 9_000,
+  })
+  assert.equal(wobble.flushed, false, "small dip above 90% hysteresis floor must not re-arm thrashing")
+
+  // Climbing past compaction ceiling (345k) while holding tiny cuts (~3k tokens) still advises compaction.
+  epochs.recordUsage(sessionKey, 345_000, pressure, 10_000)
+  assert.equal(
+    epochs.snapshot(sessionKey)?.compaction.recommended,
+    true,
+    "compaction advisory must still trigger above ceiling when held cuts cannot recover headroom",
+  )
+
+  // Real headroom recovery (160k <= 280k * 0.9 = 252k) re-arms deep_clean for a future crossing.
+  epochs.recordUsage(sessionKey, 160_000, pressure, 11_000)
+  assert.equal(epochs.snapshot(sessionKey)?.compaction.recommended, false)
+  epochs.recordUsage(sessionKey, 290_000, pressure, 12_000)
+  const rearmed = epochs.decide({
+    sessionKey,
+    knobs,
+    pressure,
+    candidates: [
+      { key: "cut-initial", savedBytes: 80_000, suffixBytesAfter: 1_000_000 },
+      { key: "cut-small-1", savedBytes: 6_000, suffixBytesAfter: 900_000 },
+      { key: "cut-small-2", savedBytes: 6_000, suffixBytesAfter: 850_000 },
+    ],
+    bytesIn: 1_260_000,
+    now: 13_000,
+  })
+  assert.equal(rearmed.flushed, true, "re-armed deep_clean must flush once when threshold is crossed again")
+  assert.equal(rearmed.flushReason, "deep_clean")
 })

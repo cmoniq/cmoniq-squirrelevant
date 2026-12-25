@@ -65,14 +65,16 @@ export const SIGN_OF_LIFE_MS = 20_000
 const MAX_POOLED_TIMEOUTS = 16
 
 export interface NextHopCall {
+  /** HTTP method sent to the next hop (`POST` for model calls, `GET` for read-only model lists). */
+  method?: "POST" | "GET"
   /** The address of the next hop, without the path of the protocol. */
   baseUrl: string
   /** The path of the protocol; the next hop speaks the same protocol as the caller. */
   path: string
   /** The headers of the caller. */
   headers: Record<string, string | string[] | undefined>
-  /** The body of the call, as the caller sent it. */
-  body: Buffer
+  /** The body of the call, as the caller sent it (omitted on GET requests). */
+  body?: Buffer
   /** The time the call may take. */
   timeoutSeconds: number
   /** The call the gateway uses; the tests give one of their own. */
@@ -105,10 +107,11 @@ export async function callNextHop(call: NextHopCall): Promise<NextHopResult> {
   }
   try {
     const send: CallWithDispatcher = call.fetchImpl ?? (undiciFetch as unknown as CallWithDispatcher)
+    const method = call.method ?? "POST"
     const init: RequestInit & { dispatcher?: Agent } = {
-      method: "POST",
+      method,
       headers: { ...headersForNextHop(call.headers), ...traceHeaders() },
-      body: new Uint8Array(call.body),
+      ...(method === "POST" && call.body !== undefined ? { body: new Uint8Array(call.body) } : {}),
       signal: controller.signal,
     }
     if (dispatcher) init.dispatcher = dispatcher

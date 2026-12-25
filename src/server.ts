@@ -2,11 +2,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net"
 import { withRequestContext, type OutcomeLine } from "@cmoniq/cmoniq-logging"
 import { resolveCacheKnobs } from "./cache-config.js"
-import { resolveProtocolRoute, type SquirrelevantConfig } from "./config.js"
+import { isModelsRouteCandidate, resolveModelsRoute, resolveProtocolRoute, type SquirrelevantConfig } from "./config.js"
 import { controlCall } from "./controlled-call.js"
 import { CacheEpochs } from "./epoch.js"
 import { getLogger } from "./logging/logger.js"
-import { reportRefusal, reportWarning } from "./logging/output.js"
+import { reportDebug, reportRefusal, reportWarning } from "./logging/output.js"
 import { callNextHop, NextHopPool, writeAnswer } from "./next-hop.js"
 import { RecallStore } from "./recall-store.js"
 import { isSquirrelevantRuntimeEnabled } from "./runtime-toggle.js"
@@ -118,7 +118,10 @@ export class SquirrelevantServer {
    * that line too, so a way out cannot lose a field (the library marks a forgotten one).
    */
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const path = (request.url ?? "/").split("?")[0]
+    const rawUrl = request.url ?? "/"
+    const queryIndex = rawUrl.indexOf("?")
+    const path = queryIndex >= 0 ? rawUrl.slice(0, queryIndex) : rawUrl
+    const query = queryIndex >= 0 ? rawUrl.slice(queryIndex) : ""
     if (path === HEALTH_PATH) {
       this.answerHealth(request, response)
       return
@@ -132,6 +135,10 @@ export class SquirrelevantServer {
         epochs: this.epochs,
         config: this.dependencies.config(),
       })
+      return
+    }
+    if (request.method === "GET" && isModelsRouteCandidate(path)) {
+      await this.answerModels(path, query, request, response)
       return
     }
     const config = this.dependencies.config()
@@ -181,6 +188,7 @@ export class SquirrelevantServer {
       epoch_flushed: controlled.epochFlushed,
     })
     const outcome = await callNextHop({
+      method: "POST",
       baseUrl: hop,
       path: route.protocolPath,
       headers: request.headers,
@@ -232,6 +240,44 @@ export class SquirrelevantServer {
       service: "squirrelevant",
       switched: this.effectiveSwitch(config),
       uptimeSeconds: this.uptimeSeconds,
+    })
+  }
+
+  /** Forwards read-only `GET` model-list probes transparently without emitting model-call telemetry. */
+  private async answerModels(
+    path: string,
+    query: string,
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> {
+    const config = this.dependencies.config()
+    const route = resolveModelsRoute(path, config)
+    if (!route) {
+      const message = routeRefusal(path)
+      reportDebug(message, "squirrelevant.models.not_found", { path })
+      answerJson(response, 404, { error: { kind: "not_found", message } })
+      return
+    }
+    const outcome = await callNextHop({
+      method: "GET",
+      baseUrl: route.nextHop,
+      path: `${route.upstreamPath}${query}`,
+      headers: request.headers,
+      timeoutSeconds: config.timeoutSeconds,
+      fetchImpl: this.dependencies.fetchImpl,
+      dispatcher: this.dependencies.fetchImpl ? undefined : this.nextHopPool.get(config.timeoutSeconds),
+    })
+    if (!outcome.ok) {
+      const message = nextHopRefusal(outcome.reason, route.nextHop)
+      reportWarning(message, "squirrelevant.models.failed", outcome.cause, { path, next_hop: route.nextHop })
+      answerJson(response, 502, { error: { kind: "next_hop_unreachable", message } })
+      return
+    }
+    await writeAnswer(response, outcome.response, outcome.release, path)
+    reportDebug("the next hop answered the model-list call", "squirrelevant.models.answered", {
+      path,
+      next_hop: route.nextHop,
+      status: outcome.response.status,
     })
   }
 

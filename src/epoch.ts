@@ -106,6 +106,7 @@ interface SessionState {
   lastPromptTokens?: number
   holdCalls: number
   deepCleanApplied: boolean
+  deepCleanArmed: boolean
   compactionRecommended: boolean
   compactionAdvised: boolean
   compactionAutoCompact: boolean
@@ -181,7 +182,7 @@ export class CacheEpochs implements EpochDecider {
       pressure !== undefined && lastTokens !== null && lastTokens >= pressure.deepCleanAboveTokens
     const preFlushHeldBytes = heldBytesOf(state)
     let flushReason = flushReasonOf(state, input.now, input.knobs)
-    if (!flushReason && pressureActive && preFlushHeldBytes >= input.knobs.minFlushBytes) {
+    if (!flushReason && pressureActive && state.deepCleanArmed && preFlushHeldBytes >= input.knobs.minFlushBytes) {
       flushReason = "deep_clean"
     }
     const flushRollback = flushReason ? captureFlushRollback(state, [...state.held.keys()]) : undefined
@@ -356,6 +357,7 @@ export class CacheEpochs implements EpochDecider {
       rejected: new Set(),
       holdCalls: 0,
       deepCleanApplied: false,
+      deepCleanArmed: true,
       compactionRecommended: false,
       compactionAdvised: false,
       compactionAutoCompact: false,

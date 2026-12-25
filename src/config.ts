@@ -6,7 +6,20 @@ import { isRecord, showValue } from "./config-values.js"
 import { reportWarning } from "./logging/output.js"
 import { configPath, expandHomePath, storePath } from "./paths.js"
 import { configIgnoredWarning } from "./refusals.js"
+import { PROTOCOL_PATHS, type ProtocolPath } from "./routes.js"
 import { readStandaloneConfig, type StandaloneConfig } from "./standalone-config.js"
+
+export {
+  CHAT_COMPLETIONS_PATH,
+  isModelsRouteCandidate,
+  isProtocolPath,
+  MESSAGES_PATH,
+  MODELS_PATH_PREFIX,
+  PROTOCOL_PATHS,
+  resolveModelsRoute,
+  resolveProtocolRoute,
+  type ProtocolPath,
+} from "./routes.js"
 
 /** The configuration file that is read when nothing else names one. */
 export const DEFAULT_CONFIG_PATH = configPath()
@@ -22,18 +35,6 @@ export const DEFAULT_RETENTION_SECONDS = 30 * 24 * 60 * 60
 
 /** The place of the store of what the control cut, when the configuration does not name one. */
 export const DEFAULT_STORE_PATH = storePath()
-
-/** The protocol that OpenAI and quotapus speak. */
-export const CHAT_COMPLETIONS_PATH = "/v1/chat/completions"
-
-/** The protocol that Anthropic and Claude Code speak. */
-export const MESSAGES_PATH = "/v1/messages"
-
-/** The protocols of the gateway; each of them has a next hop of its own. */
-export const PROTOCOL_PATHS = [CHAT_COMPLETIONS_PATH, MESSAGES_PATH] as const
-
-/** The path of one protocol. */
-export type ProtocolPath = (typeof PROTOCOL_PATHS)[number]
 
 export interface SquirrelevantConfig {
   /** The port of the loopback interface the gateway listens on; 0 lets the system choose one. */
@@ -64,38 +65,6 @@ export interface SquirrelevantConfig {
 export type ConfigResult =
   | { ok: true; config: SquirrelevantConfig }
   | { ok: false; reason: string; cause?: Error }
-
-/**
- * Tells whether a path is one of the protocols of the gateway.
- *
- * The gateway speaks the two protocols and nothing else: a path that is not one of them has
- * no next hop.
- */
-export function isProtocolPath(path: string): path is ProtocolPath {
-  return (PROTOCOL_PATHS as readonly string[]).includes(path)
-}
-
-/**
- * Resolves a request path to its protocol path and next hop.
- *
- * Accepts either a bare protocol path (`/v1/messages`) routed via `nextHops`, or a named
- * upstream prefix (`/<upstream>/v1/messages`) routed via `upstreams[upstream]`.
- */
-export function resolveProtocolRoute(
-  path: string,
-  config: SquirrelevantConfig,
-): { protocolPath: ProtocolPath; nextHop: string } | null {
-  if (isProtocolPath(path)) {
-    return { protocolPath: path, nextHop: config.nextHops[path] }
-  }
-  const match = /^\/([a-zA-Z0-9_-]+)(\/v1\/.+)$/.exec(path)
-  if (!match) return null
-  const [, name, rest] = match
-  if (!isProtocolPath(rest)) return null
-  const upstream = config.upstreams[name]
-  if (!upstream) return null
-  return { protocolPath: rest, nextHop: upstream }
-}
 
 /**
  * Reads the configuration of the gateway from a file.
