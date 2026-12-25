@@ -82,7 +82,10 @@ async function run(argv: string[]): Promise<number> {
 
   const command = resolved.path[0]
   if (command === undefined) {
-    reportRefusal(noCommandRefusal(), "squirrelevant.command.refused")
+    reportRefusal(
+      noCommandRefusal(LEVELS.children.map((level) => level.name)),
+      "squirrelevant.command.refused",
+    )
     return 2
   }
   if (command === "help") {

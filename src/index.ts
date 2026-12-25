@@ -44,8 +44,15 @@ export type {
 } from "./standalone-config.js"
 export { standaloneCuts } from "./standalone.js"
 export type { StandaloneInput, ToolResultSpan } from "./standalone.js"
-export { CacheEpochs } from "./epoch.js"
-export type { EpochCandidate, EpochDecider, EpochDecision, EpochInput, FlushReason } from "./epoch.js"
+export { CacheEpochs, DEFAULT_MAX_TRACKED_SESSIONS, DEFAULT_SESSION_IDLE_MS } from "./epoch.js"
+export type {
+  CacheEpochsOptions,
+  EpochCandidate,
+  EpochDecider,
+  EpochDecision,
+  EpochInput,
+  FlushReason,
+} from "./epoch.js"
 export { controlCall } from "./controlled-call.js"
 export type { ControlledCall, ControlInput } from "./controlled-call.js"
 export { RecallStore } from "./recall-store.js"
@@ -74,7 +81,7 @@ export {
   parseConfig,
 } from "./config.js"
 export type { ConfigResult, ProtocolPath, SquirrelevantConfig } from "./config.js"
-export { answerHeaders, callNextHop, headersForNextHop } from "./next-hop.js"
+export { answerHeaders, callNextHop, dispatcherFor, headersForNextHop, NextHopPool } from "./next-hop.js"
 export type { NextHopCall, NextHopResult } from "./next-hop.js"
 export { CALL_FIELDS, HEALTH_PATH, MAX_BODY_BYTES, RECALL_PATH, SquirrelevantServer } from "./server.js"
 export type { ServerDependencies } from "./server.js"

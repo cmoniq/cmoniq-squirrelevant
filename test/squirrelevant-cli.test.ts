@@ -98,3 +98,27 @@ test("TST-HRN-094: an unknown flag is refused, named, and answered with the flag
     throw new Error(`the refusal did not list the flags of the level: ${atServe.stderr}`)
   }
 })
+
+test("TST-HRN-093: running squirrelevant with no command lists every registered top-level command", async () => {
+  const answer = await runCli([])
+  if (answer.code !== 2) {
+    throw new Error(`missing command answered with ${answer.code}: ${answer.stderr}`)
+  }
+  for (const word of [
+    "serve",
+    "check",
+    "recall",
+    "init",
+    "update",
+    "uninstall",
+    "doctor",
+    "telemetry",
+    "feedback",
+    "help",
+    "version",
+  ]) {
+    if (!answer.stderr.includes(word)) {
+      throw new Error(`missing-command refusal omitted command ${word}: ${answer.stderr}`)
+    }
+  }
+})

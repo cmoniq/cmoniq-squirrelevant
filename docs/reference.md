@@ -24,6 +24,7 @@ The gateway binds exclusively to loopback (`127.0.0.1`). Requests exceeding **16
 | :--- | :--- |
 | `POST /v1/chat/completions` | Forwards OpenAI-compatible chat completion calls to the configured next hop after context control |
 | `POST /v1/messages` | Forwards Anthropic Messages API calls to the configured next hop after context control |
+| `POST /<upstream>/v1/chat/completions`, `POST /<upstream>/v1/messages` | Forwards calls to the named entry in `upstreams[<upstream>]` after context control |
 | `GET /recall/<id>` | Returns the original text stored under `<id>` from the local recall store |
 | `GET /health` | Returns `200` JSON liveness status (`{ ok, status, service, switched, uptimeSeconds }`) without logging a model-call outcome |
 
@@ -76,10 +77,11 @@ squirrelevant version                                                  print ver
 | `port` | Loopback port to bind (`0` lets the OS pick an ephemeral port) | Required |
 | `switch` | Master pruning switch: `false` passes calls untouched; `true` activates context cuts | Required |
 | `nextHops` | Map of protocol route (`/v1/chat/completions`, `/v1/messages`) to upstream base URL | Required |
+| `upstreams` | Optional map of named upstream prefixes (`/<name>/v1/...`) to upstream base URLs | `{}` |
 | `timeoutSeconds` | Timeout for upstream requests in seconds | Required |
 | `keepKinds` | Section kinds preserved in place when an enclosing area is cut | `[]` |
 | `retentionSeconds` | Retention duration for stored recall entries in seconds | `2592000` (30 days) |
-| `storePath` | Directory for locally archived pruned blocks | `~/.local/state/squirrelevant/recall` |
+| `storePath` | Directory for locally archived pruned blocks (expands a leading `~`) | `~/.local/state/squirrelevant/recall` |
 | `cache` | Prefix-cache scheduling policy and per-route overrides (`cache.routes`) | See below |
 | `standalone` | Protocol-level pruning rules requiring no prompt markers | See below |
 
@@ -108,7 +110,7 @@ Every field with its default. `squirrelevant init` writes a file like this one b
     "expectedHorizonCalls": 10,
     "minFlushBytes": 4096,
     "maxDeferredBytes": 262144,
-    "maxHoldCalls": 8,
+    "maxHoldCalls": 48,
     "compactionDropRatio": 0.3,
     "routes": {}
   },
@@ -142,7 +144,7 @@ Global defaults sit directly under `cache`; per-route overrides sit under `cache
 | `expectedHorizonCalls` | Expected remaining calls in the session while the cache stays warm | `10` |
 | `minFlushBytes` | Minimum accumulated held bytes before break-even flushing may trigger | `4096` |
 | `maxDeferredBytes` | Hard upper bound on held bytes before forcing a flush | `262144` |
-| `maxHoldCalls` | Maximum consecutive calls cuts may be held before forcing a flush | `8` |
+| `maxHoldCalls` | Maximum consecutive calls cuts may be held before forcing a flush | `48` |
 | `compactionDropRatio` | Fractional payload shrinkage treated as caller compaction, resetting held cuts | `0.3` |
 
 > [!TIP]
@@ -206,9 +208,9 @@ Every forwarded or refused request emits one summary event (`squirrelevant.call.
 `path`, `next_hop`, `switched`, `session` (from `x-opencode-session-id` when present), `bytes_in`, `bytes_out`, `cuts`, `cuts_deferred`, `epoch_flushed`, `tokens_in`, `tokens_out`, `cache_read_tokens`, `cache_write_tokens`, `status`, `duration_ms`.
 
 <details>
-<summary><strong>All operational &amp; lifecycle event names</strong> (19 events)</summary>
+<summary><strong>All operational &amp; lifecycle event names</strong> (21 events)</summary>
 
-`squirrelevant.serve.started`, `squirrelevant.start.failed`, `squirrelevant.config.reloaded`, `squirrelevant.config.ignored`, `squirrelevant.config.refused`, `squirrelevant.tools_registry.ignored`, `squirrelevant.context.failed`, `squirrelevant.epoch.flushed`, `squirrelevant.epoch.reset`, `squirrelevant.next_hop.stream_failed`, `squirrelevant.recall.refused`, `squirrelevant.recall.swept`, `squirrelevant.recall.sweep_failed`, `squirrelevant.health.refused`, `squirrelevant.command.refused`, `squirrelevant.flag.refused`, `squirrelevant.lifecycle.refused`, `squirrelevant.lifecycle.usage.refused`, `squirrelevant.word.refused`.
+`squirrelevant.serve.started`, `squirrelevant.start.failed`, `squirrelevant.config.reloaded`, `squirrelevant.config.ignored`, `squirrelevant.config.refused`, `squirrelevant.tools_registry.ignored`, `squirrelevant.context.failed`, `squirrelevant.epoch.flushed`, `squirrelevant.epoch.reset`, `squirrelevant.next_hop.stream_failed`, `squirrelevant.recall.refused`, `squirrelevant.recall.swept`, `squirrelevant.recall.sweep_failed`, `squirrelevant.health.refused`, `squirrelevant.command.refused`, `squirrelevant.flag.refused`, `squirrelevant.lifecycle.refused`, `squirrelevant.lifecycle.usage.refused`, `squirrelevant.telemetry.refused`, `squirrelevant.feedback.refused`, `squirrelevant.word.refused`.
 
 </details>
 
@@ -244,7 +246,7 @@ npm test
 - **Context & marks:** `applyContextControl`, `MARK_PREFIX`, `isTerraformKind`, `parseContextMark`, `resolveContextMarks`, `terraformLines`, `AREA_RULES`, `RIZZSTRUCTIONS_TERRAFORM_KIND`, `SECTION_RULES`, `areaRuleOf`, `sectionRuleOf`, `holdsCondition`, `cutContext`, `areaNote`, `sectionNote`
 - **Cache epochs & config:** `DEFAULT_CACHE_KNOBS`, `readCacheConfig`, `resolveCacheKnobs`, `CacheEpochs`, `controlCall`
 - **Standalone rules:** `DEFAULT_STANDALONE_CONFIG`, `readStandaloneConfig`, `standaloneCuts`
-- **Gateway, recall & telemetry:** `SquirrelevantServer`, `RecallStore`, `ConfigHolder`, `loadConfig`, `parseConfig`, `callNextHop`, `resolveSessionKey`, `createUsageTap`, `extractUsageFromPayload`, `isSquirrelevantRuntimeEnabled`, `clearRuntimeToggleCache`, `VERSION`
+- **Gateway, recall & telemetry:** `SquirrelevantServer`, `RecallStore`, `ConfigHolder`, `loadConfig`, `parseConfig`, `callNextHop`, `dispatcherFor`, `NextHopPool`, `resolveSessionKey`, `createUsageTap`, `extractUsageFromPayload`, `isSquirrelevantRuntimeEnabled`, `clearRuntimeToggleCache`, `VERSION`
 
 </details>
 

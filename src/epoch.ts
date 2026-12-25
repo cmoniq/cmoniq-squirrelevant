@@ -13,6 +13,20 @@
 
 import type { CacheKnobs } from "./cache-config.js"
 
+/** Maximum sessions tracked in memory so a long-running gateway stays bounded. */
+export const DEFAULT_MAX_TRACKED_SESSIONS = 256
+
+/** Idle window after which an inactive session's epoch state is evicted (24 hours). */
+export const DEFAULT_SESSION_IDLE_MS = 24 * 60 * 60 * 1000
+
+/** Optional bounds for the in-memory session epoch table. */
+export interface CacheEpochsOptions {
+  /** Maximum distinct sessions retained in memory before evicting the least recently used. */
+  readonly maxSessions?: number
+  /** Idle duration in milliseconds after which an inactive session may be evicted. */
+  readonly sessionIdleMs?: number
+}
+
 /** One cut that the epoch may apply or hold. */
 export interface EpochCandidate {
   /** The identity of the cut; the same in every call that carries it. */
@@ -96,6 +110,18 @@ interface SessionState {
  */
 export class CacheEpochs implements EpochDecider {
   private readonly sessions = new Map<string, SessionState>()
+  private readonly maxSessions: number
+  private readonly sessionIdleMs: number
+
+  constructor(options: CacheEpochsOptions = {}) {
+    this.maxSessions = options.maxSessions ?? DEFAULT_MAX_TRACKED_SESSIONS
+    this.sessionIdleMs = options.sessionIdleMs ?? DEFAULT_SESSION_IDLE_MS
+  }
+
+  /** Number of sessions currently tracked in memory. */
+  get sessionCount(): number {
+    return this.sessions.size
+  }
 
   /**
    * Decides what a call applies and what it holds.
@@ -119,7 +145,7 @@ export class CacheEpochs implements EpochDecider {
         heldBytes: 0,
       }
     }
-    const state = this.stateOf(input.sessionKey)
+    const state = this.stateOf(input.sessionKey, input.now)
     const compacted = compactedSince(state, input.bytesIn, input.knobs.compactionDropRatio)
     if (compacted) {
       // The caller compacted the context: the cuts that were held or committed are gone with it.
@@ -184,13 +210,35 @@ export class CacheEpochs implements EpochDecider {
     }
   }
 
-  /** The state of a session; a session that is seen for the first time starts empty. */
-  private stateOf(sessionKey: string): SessionState {
+  /** Returns the state of a session, refreshing LRU order and evicting idle or excess entries. */
+  private stateOf(sessionKey: string, now: number): SessionState {
     const known = this.sessions.get(sessionKey)
-    if (known) return known
+    if (known) {
+      this.sessions.delete(sessionKey)
+      this.sessions.set(sessionKey, known)
+      return known
+    }
+    this.evictInactive(now)
     const state: SessionState = { committed: new Map(), held: new Map(), holdCalls: 0 }
     this.sessions.set(sessionKey, state)
+    if (this.maxSessions > 0) {
+      while (this.sessions.size > this.maxSessions) {
+        const oldest = this.sessions.keys().next().value
+        if (oldest === undefined) break
+        this.sessions.delete(oldest)
+      }
+    }
     return state
+  }
+
+  /** Drops sessions that have stayed idle beyond `sessionIdleMs`. */
+  private evictInactive(now: number): void {
+    if (this.sessionIdleMs <= 0) return
+    for (const [key, state] of this.sessions.entries()) {
+      if (state.lastCallAt !== undefined && now - state.lastCallAt >= this.sessionIdleMs) {
+        this.sessions.delete(key)
+      }
+    }
   }
 }
 

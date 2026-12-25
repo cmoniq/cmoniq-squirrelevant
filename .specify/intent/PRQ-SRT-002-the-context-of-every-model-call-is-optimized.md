@@ -39,8 +39,9 @@ median call carried 142k tokens (OpenCode) and 233k tokens (Claude Code).
 
 ## Who decides
 
-squirrelevant alone decides what is cut (Simon: *"only squirrelevant decides what is cut"*). The developer sets
-its rules.
+squirrelevant alone decides what is cut (Simon: *"only squirrelevant decides what is cut"*). The area and
+section rules are declared in [the context specification](../context.md) and enforced by squirrelevant; the
+developer configures `keepKinds`, which standalone rules are enabled, and the cache-aware timing knobs.
 
 ## Success evidence
 

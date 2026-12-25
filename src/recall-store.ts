@@ -10,7 +10,7 @@
  * restart of the gateway without a database.
  */
 
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { reportNote, reportWarning } from "./logging/output.js"
 import { recallSweepWarning } from "./refusals.js"
@@ -75,6 +75,15 @@ export class RecallStore {
   ) {
     this.pruneIntervalMs = options.pruneIntervalMs ?? DEFAULT_PRUNE_INTERVAL_MS
     this.maxFiles = options.maxFiles ?? DEFAULT_MAX_RECALL_FILES
+  }
+
+  /**
+   * Tells whether every id of a cut is already stored on disk.
+   *
+   * Re-applying committed cuts skips redundant writes and preserves each cut's original timestamp.
+   */
+  hasAll(ids: readonly string[]): boolean {
+    return ids.length > 0 && ids.every((id) => existsSync(this.pathOf(id)))
   }
 
   /**

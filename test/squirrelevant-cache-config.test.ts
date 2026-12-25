@@ -49,6 +49,9 @@ test("TST-SRT-011: the nine cache knobs of a route are read from the configurati
 })
 
 test("TST-SRT-011: a configuration that names no cache knobs gets the defaults", () => {
+  if (DEFAULT_CACHE_KNOBS.maxHoldCalls !== 48) {
+    throw new Error(`expected default maxHoldCalls to be 48, got ${DEFAULT_CACHE_KNOBS.maxHoldCalls}`)
+  }
   const raw = { ...buildConfig() } as Record<string, unknown>
   delete raw["cache"]
   const result = parseConfig(JSON.stringify(raw))

@@ -66,6 +66,64 @@ test("TST-SRT-010: resolveSessionKey prefers x-opencode-session-id and falls bac
   assert.equal(fallbackSessionKey(Buffer.from("not-json", "utf8")), null)
 })
 
+test("TST-SRT-010: resolveSessionKey stays stable across Claude Code per-request billing headers while isolating parallel sessions and subagents", () => {
+  const mainTurn1 = {
+    model: "claude-opus",
+    metadata: { user_id: "user_deadbeef_account_acct1_session_11111111-1111-1111-1111-111111111111" },
+    system: [
+      { type: "text", text: "x-anthropic-billing-header: cc_version=2.1.340; cc_entrypoint=cli; cch=a1b2c;" },
+      { type: "text", text: "You are Claude Code." },
+    ],
+    messages: [{ role: "user", content: "Fix the bug in session-key.ts" }],
+  }
+  const mainTurn2 = {
+    ...mainTurn1,
+    system: [
+      { type: "text", text: "x-anthropic-billing-header: cc_version=2.1.340; cc_entrypoint=cli; cch=9f8e7;" },
+      { type: "text", text: "You are Claude Code." },
+    ],
+    messages: [
+      ...mainTurn1.messages,
+      { role: "assistant", content: "Inspecting session-key.ts..." },
+      { role: "user", content: "Continue." },
+    ],
+  }
+  const parallelSamePrompt = {
+    ...mainTurn1,
+    metadata: {
+      user_id: JSON.stringify({
+        device_id: "dev1",
+        account_uuid: "acct1",
+        session_id: "22222222-2222-2222-2222-222222222222",
+      }),
+    },
+  }
+  const sideCallSameClaudeSession = {
+    ...mainTurn1,
+    system: [
+      { type: "text", text: "x-anthropic-billing-header: cc_version=2.1.340; cc_entrypoint=cli; cch=55555;" },
+      { type: "text", text: "Summarize this title in 5 words." },
+    ],
+    messages: [{ role: "user", content: "Title request" }],
+  }
+
+  const headersMain = { "x-claude-code-session-id": "11111111-1111-1111-1111-111111111111" }
+  const k1 = resolveSessionKey(headersMain, mainTurn1)
+  const k2 = resolveSessionKey(headersMain, mainTurn2)
+  const kNoHeader1 = resolveSessionKey({}, mainTurn1)
+  const kNoHeader2 = resolveSessionKey({}, mainTurn2)
+  const kParallel = resolveSessionKey({}, parallelSamePrompt)
+  const kSideCall = resolveSessionKey(headersMain, sideCallSameClaudeSession)
+
+  assert.ok(k1 && /^ses_[0-9a-f]{16}$/.test(k1), `expected hashed session key, got ${String(k1)}`)
+  assert.equal(k1, k2, "changing cch in x-anthropic-billing-header must keep the same session key")
+  assert.equal(kNoHeader1, kNoHeader2, "same session key even without x-claude-code-session-id header")
+  assert.equal(k1, kNoHeader1, "header session id and metadata.user_id session id normalize to the same scope")
+  assert.notEqual(k1, kParallel, "distinct Claude Code sessions with identical first prompt must stay isolated")
+  assert.notEqual(k1, kSideCall, "subagent or side calls in the same Claude Code session must not collide with main epoch")
+  assert.doesNotMatch(k1, /acct1|deadbeef|11111111/, "session key must never expose raw account or user metadata")
+})
+
 test("TST-SRT-010: extractUsageFromPayload reads OpenAI, MiniMax/OpenRouter, and Anthropic shapes", () => {
   assert.deepEqual(
     extractUsageFromPayload({

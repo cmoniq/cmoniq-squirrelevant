@@ -310,6 +310,7 @@ function keepWhatWasCut(
 ): void {
   if (!store) return
   for (const cut of recovered) {
+    if (store.hasAll(cut.ids)) continue
     const text = lines.slice(cut.startLine - 1, cut.endLine).join("\n")
     store.put({ ids: cut.ids, kind: cut.kind, text })
   }

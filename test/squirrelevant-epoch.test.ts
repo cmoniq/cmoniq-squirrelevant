@@ -1,3 +1,4 @@
+import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { CacheKnobs } from "../src/cache-config.js"
 import { CacheEpochs, type EpochCandidate, type EpochDecision } from "../src/epoch.js"
@@ -316,4 +317,23 @@ test("TST-SRT-011: committed inner cut stays applied while enclosing cut is held
   if (fifth.apply.length !== 1 || fifth.apply[0] !== "area:a,b") {
     throw new Error(`expected only area:a,b applied, got ${JSON.stringify(fifth.apply)}`)
   }
+})
+
+test("TST-SRT-011: CacheEpochs bounds in-memory sessions by maxSessions (LRU) and evicts idle sessions", () => {
+  const epochs = new CacheEpochs({ maxSessions: 2, sessionIdleMs: 10_000 })
+  // Hold a cut in ses_a and ses_b, touch ses_a to make ses_b least-recently-used, then add ses_c.
+  decide(epochs, { sessionKey: "ses_a", now: 1_000 })
+  decide(epochs, { sessionKey: "ses_b", now: 2_000 })
+  decide(epochs, { sessionKey: "ses_a", now: 3_000 })
+  decide(epochs, { sessionKey: "ses_c", now: 4_000 })
+  assert.equal(epochs.sessionCount, 2)
+
+  // ses_a survived eviction (holdCalls was already 2), while ses_b was evicted and starts fresh.
+  const knobs: CacheKnobs = { ...AWARE, maxHoldCalls: 2 }
+  const resumedA = decide(epochs, { sessionKey: "ses_a", knobs, now: 5_000 })
+  assert.equal(resumedA.flushed, true)
+
+  // Advance past sessionIdleMs (10s): inserting ses_d evicts idle sessions ses_a and ses_c.
+  decide(epochs, { sessionKey: "ses_d", now: 20_000 })
+  assert.equal(epochs.sessionCount, 1)
 })

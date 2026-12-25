@@ -12,11 +12,19 @@ import { createHash } from "node:crypto"
 /** The header in which OpenCode names the session of a model call. */
 export const SESSION_HEADER = "x-opencode-session-id"
 
+/** Optional header carrying a Claude Code session id; scoped with prompt content to isolate side-calls. */
+export const CLAUDE_SESSION_HEADER = "x-claude-code-session-id"
+
+/** Per-request attribution prefix Claude Code injects into `system`, stripped before hashing. */
+const BILLING_HEADER_PREFIX = "x-anthropic-billing-header:"
+
+/** Underscore marker preceding the session id inside legacy Claude Code `metadata.user_id` strings. */
+const USER_ID_SESSION_MARKER = "_session_"
+
 /**
  * The session of a call, as the caller names it or as the call itself tells it.
  *
- * The header of the caller comes first: a caller that names its session knows it better
- * than a hash of its prompt does.
+ * OpenCode's explicit session header wins; other callers derive a stable hashed session key.
  */
 export function resolveSessionKey(
   headers: Record<string, string | string[] | undefined>,
@@ -24,42 +32,36 @@ export function resolveSessionKey(
 ): string | null {
   const header = headerSessionOf(headers)
   if (header) return header
-  return fallbackSessionKey(body)
+  return fallbackSessionKey(body, headers)
 }
 
 /** The session that the header of the caller names, when it names one. */
 export function headerSessionOf(
   headers: Record<string, string | string[] | undefined>,
 ): string | null {
-  const raw = headers[SESSION_HEADER]
-  const value = Array.isArray(raw) ? raw[0] : raw
-  if (typeof value !== "string") return null
-  const trimmed = value.trim()
-  return trimmed.length > 0 ? trimmed : null
+  return readHeaderValue(headers, SESSION_HEADER)
 }
 
 /**
- * The session of a call that names none: a hash of the prompt of the system and of the
- * first message of the user.
+ * Derives a deterministic hashed session key from normalized system text, first user message, and optional caller scope.
  *
- * The calls of a session share the prompt of the system, so they share the hash, and the
- * epoch of the session holds the cuts of all of them. A body that carries neither of the
- * two texts has no session, and the line of the run says so.
+ * Volatile `x-anthropic-billing-header:` lines are stripped so per-request content hashes never split one session across epochs.
  */
-export function fallbackSessionKey(body: unknown): string | null {
+export function fallbackSessionKey(
+  body: unknown,
+  headers?: Record<string, string | string[] | undefined>,
+): string | null {
   const parsed = parseBodyIfNeeded(body)
   if (!isRecord(parsed)) return null
 
-  const systemText = extractSystemText(parsed)
+  const systemText = stripVolatileSystemLines(extractSystemText(parsed))
   const firstUserText = extractFirstUserText(parsed)
-  if (systemText.length === 0 && firstUserText.length === 0) return null
+  const callerScope = extractCallerSessionScope(parsed, headers)
+  if (systemText.length === 0 && firstUserText.length === 0 && callerScope.length === 0) return null
 
-  const digest = createHash("sha256")
-    .update(systemText)
-    .update("\0")
-    .update(firstUserText)
-    .digest("hex")
-    .slice(0, 16)
+  const hash = createHash("sha256")
+  if (callerScope.length > 0) hash.update(callerScope).update("\0")
+  const digest = hash.update(systemText).update("\0").update(firstUserText).digest("hex").slice(0, 16)
   return `ses_${digest}`
 }
 
@@ -117,6 +119,71 @@ function contentToText(content: unknown): string {
     if (typeof block.text === "string") texts.push(block.text)
   }
   return texts.join("\n")
+}
+
+/** Removes volatile per-request attribution lines from system text before hashing. */
+function stripVolatileSystemLines(text: string): string {
+  if (text.length === 0) return text
+  return text
+    .split("\n")
+    .filter((line) => !line.trimStart().toLowerCase().startsWith(BILLING_HEADER_PREFIX))
+    .join("\n")
+    .trim()
+}
+
+/** Reads an optional caller session scope from headers or Anthropic metadata without exposing user accounts. */
+function extractCallerSessionScope(
+  body: Record<string, unknown>,
+  headers?: Record<string, string | string[] | undefined>,
+): string {
+  const fromHeader = headers ? readHeaderValue(headers, CLAUDE_SESSION_HEADER) : null
+  if (fromHeader) return fromHeader
+  const metadata = isRecord(body.metadata) ? body.metadata : undefined
+  if (!metadata) return ""
+  if (typeof metadata.session_id === "string" && metadata.session_id.trim().length > 0) {
+    return metadata.session_id.trim()
+  }
+  if (typeof metadata.user_id === "string") {
+    return extractSessionFromUserId(metadata.user_id)
+  }
+  return ""
+}
+
+/** Extracts only the session id segment from Claude Code `metadata.user_id` strings. */
+function extractSessionFromUserId(userId: string): string {
+  const trimmed = userId.trim()
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown
+      if (isRecord(parsed) && typeof parsed.session_id === "string" && parsed.session_id.trim().length > 0) {
+        return parsed.session_id.trim()
+      }
+    } catch {
+      return ""
+    }
+  }
+  const markerIndex = trimmed.lastIndexOf(USER_ID_SESSION_MARKER)
+  if (markerIndex !== -1) {
+    const id = trimmed.slice(markerIndex + USER_ID_SESSION_MARKER.length).trim()
+    if (id.length > 0) return id
+  }
+  return ""
+}
+
+/** Reads a trimmed header value case-insensitively. */
+function readHeaderValue(
+  headers: Record<string, string | string[] | undefined>,
+  targetName: string,
+): string | null {
+  const lower = targetName.toLowerCase()
+  for (const [name, raw] of Object.entries(headers)) {
+    if (name.toLowerCase() !== lower) continue
+    const value = Array.isArray(raw) ? raw[0] : raw
+    if (typeof value !== "string") return null
+    const trimmed = value.trim()
+    return trimmed.length > 0 ? trimmed : null
+  }
+  return null
 }
 
 /** Tells whether a value is an object that carries named fields. */

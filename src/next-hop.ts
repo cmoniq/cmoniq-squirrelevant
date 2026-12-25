@@ -50,11 +50,13 @@ const ABORT_GRACE_MS = 1000
 /**
  * How often the gateway shows that a silent connection to the next hop is still in use.
  *
- * A model can stay silent for minutes while it thinks. Some networks, a router with a VPN for
- * example, cut a connection after 60 silent seconds, and undici alone sends its first sign of
- * life only then. HTTP/2 has such a sign; a connection of HTTP/1.1 stays without one.
+ * Routers with VPNs often drop silent connections after 60 seconds, so the gateway sends both
+ * HTTP/2 pings and TCP keep-alive probes every 20 seconds and prefers HTTP/2 over ALPN.
  */
-const SIGN_OF_LIFE_MS = 20_000
+export const SIGN_OF_LIFE_MS = 20_000
+
+/** The number of distinct timeout buckets kept in one upstream connection pool. */
+const MAX_POOLED_TIMEOUTS = 16
 
 export interface NextHopCall {
   /** The address of the next hop, without the path of the protocol. */
@@ -69,6 +71,8 @@ export interface NextHopCall {
   timeoutSeconds: number
   /** The call the gateway uses; the tests give one of their own. */
   fetchImpl?: typeof fetch
+  /** Optional shared upstream dispatcher owned by the caller; never closed per call. */
+  dispatcher?: Agent
 }
 
 export type NextHopResult =
@@ -86,12 +90,12 @@ export type NextHopResult =
 export async function callNextHop(call: NextHopCall): Promise<NextHopResult> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), call.timeoutSeconds * 1000 + ABORT_GRACE_MS)
-  // The tests give a call of their own; only a real call needs a dispatcher of its own.
-  const dispatcher = call.fetchImpl ? undefined : dispatcherFor(call.timeoutSeconds)
+  // Reuse a pooled dispatcher when the caller supplies one; otherwise close our one-shot pool on release.
+  const ownedDispatcher = call.fetchImpl || call.dispatcher ? undefined : dispatcherFor(call.timeoutSeconds)
+  const dispatcher = call.fetchImpl ? undefined : (call.dispatcher ?? ownedDispatcher)
   const release = () => {
     clearTimeout(timer)
-    // The dispatcher is closed with the answer: closing it earlier would cut the stream.
-    void dispatcher?.close()
+    void ownedDispatcher?.close()
   }
   try {
     const send: CallWithDispatcher = call.fetchImpl ?? (undiciFetch as unknown as CallWithDispatcher)
@@ -111,11 +115,24 @@ export async function callNextHop(call: NextHopCall): Promise<NextHopResult> {
 }
 
 /**
- * The dispatcher of a call that the gateway carries to the next hop.
+ * Returns the undici connector options for upstream calls: 20 s TCP keep-alive and HTTP/2 ALPN preference.
+ */
+export function nextHopConnectOptions(
+  override?: Agent.Options["connect"],
+): Agent.Options["connect"] {
+  if (typeof override === "function") return override
+  return {
+    keepAlive: true,
+    keepAliveInitialDelay: SIGN_OF_LIFE_MS,
+    preferH2: true,
+    ...(override ?? {}),
+  }
+}
+
+/**
+ * Builds an undici dispatcher whose timeouts follow the configuration and keep silent links alive.
  *
- * The global fetch of node gives up on the answer of a hop after 300 seconds, whatever the
- * configuration of the gateway says; a call that may take longer needs a dispatcher whose
- * timeouts follow the configuration. The tests add `options` of their own.
+ * Both HTTP/2 pings and TCP keep-alive fire every 20 seconds, and HTTPS ALPN prefers HTTP/2.
  */
 export function dispatcherFor(timeoutSeconds: number, options: Agent.Options = {}): Agent {
   const timeoutMs = timeoutSeconds * 1000
@@ -125,7 +142,44 @@ export function dispatcherFor(timeoutSeconds: number, options: Agent.Options = {
     bodyTimeout: timeoutMs,
     h2Options: { pingInterval: SIGN_OF_LIFE_MS },
     ...options,
+    connect: nextHopConnectOptions(options.connect),
   })
+}
+
+/**
+ * Reuses upstream TCP, TLS, and HTTP/2 connections per configured timeout bucket.
+ *
+ * Keeping one agent per timeout avoids a fresh TCP and TLS handshake on every model call.
+ */
+export class NextHopPool {
+  private readonly agents = new Map<number, Agent>()
+
+  /** Returns the pooled dispatcher for `timeoutSeconds`, creating one when absent. */
+  get(timeoutSeconds: number): Agent {
+    const existing = this.agents.get(timeoutSeconds)
+    if (existing) {
+      this.agents.delete(timeoutSeconds)
+      this.agents.set(timeoutSeconds, existing)
+      return existing
+    }
+    const agent = dispatcherFor(timeoutSeconds)
+    this.agents.set(timeoutSeconds, agent)
+    while (this.agents.size > MAX_POOLED_TIMEOUTS) {
+      const oldest = this.agents.keys().next().value
+      if (oldest === undefined) break
+      const evicted = this.agents.get(oldest)
+      this.agents.delete(oldest)
+      void evicted?.close()
+    }
+    return agent
+  }
+
+  /** Closes every pooled upstream dispatcher when the gateway shuts down. */
+  async close(): Promise<void> {
+    const pending = [...this.agents.values()]
+    this.agents.clear()
+    await Promise.all(pending.map((agent) => agent.close()))
+  }
 }
 
 /**

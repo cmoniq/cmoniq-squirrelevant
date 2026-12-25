@@ -18,7 +18,7 @@
     "expectedHorizonCalls": 10,
     "minFlushBytes": 4096,
     "maxDeferredBytes": 262144,
-    "maxHoldCalls": 8,
+    "maxHoldCalls": 48,
     "compactionDropRatio": 0.3,
     "routes": {}
   },

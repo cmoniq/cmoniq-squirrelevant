@@ -281,3 +281,35 @@ test("TST-SRT-005: the gateway gives back what it cut under the id of the note",
   await gateway.close()
   await hop.close()
 })
+
+test("TST-SRT-005: re-applying an already-stored cut skips redundant disk writes and keeps its original storedAt", () => {
+  let clock = 1_700_000_000_000
+  const dir = join(scratch, "recall-no-rewrite")
+  const store = new RecallStore(dir, 3600, () => clock)
+  const text = [
+    sectionStart("rattorney.task", "task-T1", CUT_SECTION_ID),
+    "original task body",
+    sectionEnd(CUT_SECTION_ID),
+    sectionStart("rattorney.task", "task-T1", LATER_SECTION_ID),
+    "updated task body",
+    sectionEnd(LATER_SECTION_ID),
+  ].join("\n")
+
+  applyContextControl(bodyWith(text), { keepKinds: [], store })
+  const firstEntry = store.get(CUT_SECTION_ID)
+  if (!firstEntry) throw new Error("first cut was not stored")
+  const firstMtime = statSync(join(dir, `${CUT_SECTION_ID}.json`)).mtimeMs
+
+  clock += 120_000
+  applyContextControl(bodyWith(text), { keepKinds: [], store })
+  const secondEntry = store.get(CUT_SECTION_ID)
+  if (!secondEntry) throw new Error("stored cut disappeared on second call")
+  const secondMtime = statSync(join(dir, `${CUT_SECTION_ID}.json`)).mtimeMs
+
+  if (secondEntry.storedAt !== firstEntry.storedAt) {
+    throw new Error(`storedAt changed on re-applied cut: ${firstEntry.storedAt} -> ${secondEntry.storedAt}`)
+  }
+  if (secondMtime !== firstMtime) {
+    throw new Error(`mtime changed on re-applied cut: ${firstMtime} -> ${secondMtime}`)
+  }
+})

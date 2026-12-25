@@ -9,10 +9,10 @@ import { controlCall } from "./controlled-call.js"
 import { CacheEpochs } from "./epoch.js"
 import { getLogger } from "./logging/logger.js"
 import { reportRefusal, reportWarning } from "./logging/output.js"
-import { answerHeaders, callNextHop } from "./next-hop.js"
+import { answerHeaders, callNextHop, NextHopPool } from "./next-hop.js"
 import { RecallStore } from "./recall-store.js"
 import { isSquirrelevantRuntimeEnabled } from "./runtime-toggle.js"
-import { headerSessionOf, resolveSessionKey } from "./session-key.js"
+import { fallbackSessionKey, headerSessionOf } from "./session-key.js"
 import { createUsageTap, EMPTY_TOKEN_USAGE, type TokenUsage } from "./usage-tap.js"
 import {
   bodyRefusal,
@@ -73,6 +73,8 @@ export class SquirrelevantServer {
   private readonly startedAt = Date.now()
   /** The epochs of the sessions: what every session holds while its cache is warm (SRQ-SRT-011). */
   private readonly epochs = new CacheEpochs()
+  /** Pooled upstream HTTP/TLS dispatchers keyed by configured timeout seconds. */
+  private readonly nextHopPool = new NextHopPool()
 
   constructor(private readonly dependencies: ServerDependencies) {}
 
@@ -106,6 +108,7 @@ export class SquirrelevantServer {
   async close(): Promise<void> {
     this.server?.closeAllConnections()
     this.server?.close()
+    await this.nextHopPool.close()
   }
 
   /**
@@ -143,12 +146,15 @@ export class SquirrelevantServer {
       return
     }
 
-    // Derive fallback session from the caller's original body before any cuts run.
-    const session = resolveSessionKey(request.headers, body.value)
+    // Parse the caller's original body once when needed for fallback session hashing and cuts.
+    const headerSession = headerSessionOf(request.headers)
+    const parsedBody = headerSession === null ? parseJsonBuffer(body.value) : undefined
+    const session = headerSession ?? (parsedBody !== undefined ? fallbackSessionKey(parsedBody, request.headers) : null)
     const knobs = resolveCacheKnobs(config.cache, path, route.protocolPath)
     const controlled = switched
       ? controlCall({
           body: body.value,
+          parsedBody,
           config,
           path,
           session,
@@ -173,6 +179,7 @@ export class SquirrelevantServer {
       body: controlled.body,
       timeoutSeconds: config.timeoutSeconds,
       fetchImpl: this.dependencies.fetchImpl,
+      dispatcher: this.dependencies.fetchImpl ? undefined : this.nextHopPool.get(config.timeoutSeconds),
     })
     if (!outcome.ok) {
       const message = nextHopRefusal(outcome.reason, hop)
@@ -359,6 +366,15 @@ function refuseBeforeForwarding(
   // but nothing failed here, so no ERROR that keeps the archive for 150 days.
   call.end("refused", { level: "WARN", message })
   answerJson(response, status, { error: { kind, message } })
+}
+
+/** Parses a JSON request buffer once, returning `undefined` when the payload is not JSON. */
+function parseJsonBuffer(body: Buffer): unknown {
+  try {
+    return JSON.parse(body.toString("utf8")) as unknown
+  } catch {
+    return undefined
+  }
 }
 
 /** Answers a caller with a JSON body. */

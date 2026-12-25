@@ -1,6 +1,8 @@
-Config path resolution order: `--config <path>` → `SQUIRRELEVANT_CONFIG` → `~/.config/squirrelevant/config.json`.
+Config path resolution order: `--config <path>` → `SQUIRRELEVANT_CONFIG` → `~/.config/squirrelevant/config.json`. A leading `~` in `storePath` expands against the active home root.
 
 - **Live reload**: while `serve` runs, valid edits to `config.json` apply within 200 ms; invalid edits are ignored so the gateway keeps serving its last valid configuration.
-- **Standalone pruning knobs (`standalone`)**: `duplicateFileReads.enabled` cuts superseded reads of the same file and range; `bulkyToolOutputs` cuts aged large outputs (`minBytes`, `minAgeTurns`).
-- **Cache-aware epoch knobs (`cache`)**: `cachePolicy` (`"cache-aware"` or `"immediate"`), `cacheTtlSeconds`, `cacheWriteMultiplier`, `cacheReadMultiplier`, `expectedHorizonCalls`, `minFlushBytes`, `maxDeferredBytes`, `maxHoldCalls`, `compactionDropRatio`, and per-route overrides under `cache.routes`.
+- **Named upstreams (`upstreams`)**: map `<name>` → upstream base URL to route `/<name>/v1/chat/completions` and `/<name>/v1/messages` through the same gateway.
+- **Standalone pruning knobs (`standalone`)**: `duplicateFileReads.enabled` cuts superseded reads of the same file and range (ignoring failed/unanswered reads and intervening edits/patches); `bulkyToolOutputs` cuts aged large outputs (`minBytes`, `minAgeTurns`).
+- **Terraforms (`<tool>.terraform`)**: genuine terraform sections and landmarks are omitted from forwarded calls without creating recall entries; `rizzstructions.terraform` also marks earlier same-origin `rizzstructions.*` sections for pruning.
+- **Cache-aware epoch knobs (`cache`)**: `cachePolicy` (`"cache-aware"` or `"immediate"`), `cacheTtlSeconds`, `cacheWriteMultiplier`, `cacheReadMultiplier`, `expectedHorizonCalls`, `minFlushBytes`, `maxDeferredBytes`, `maxHoldCalls` (default `48`), `compactionDropRatio`, and per-route overrides under `cache.routes`.
 - **Transparent passthrough off-switch**: setting `"switch": false` in `config.json`, `CMONIQ_DISABLED=1`, or `"enabled": false` (globally or under `tools.squirrelevant`) in `~/.config/cmoniq/cmoniq-tools.json` switches the proxy into byte-for-byte passthrough without modifying IDE settings.

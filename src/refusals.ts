@@ -29,10 +29,10 @@ export function configRefusal(path: string, reason: string): string {
 }
 
 /** The refusal of a command line that names no command. */
-export function noCommandRefusal(): string {
+export function noCommandRefusal(commands: readonly string[]): string {
   return [
     "REFUSED: the command line names no command.",
-    "The commands of the tool: serve, check, recall, help, version",
+    `The commands of the tool: ${commands.join(", ")}`,
     "The way out:",
     "  1. Name one of them: squirrelevant help",
   ].join("\n")

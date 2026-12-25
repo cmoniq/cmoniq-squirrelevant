@@ -22,6 +22,18 @@ const READ_TOOL = "read"
 /** The names of the tools that write a file. */
 const WRITE_TOOLS = ["edit", "write", "multiedit", "notebookedit", "patch", "apply_patch"]
 
+/** Input fields that carry a single file path on read or write tool calls. */
+const PATH_FIELDS = ["filePath", "file_path", "path", "notebook_path"] as const
+
+/** Input fields that carry unified diff or apply_patch bodies on patch tool calls. */
+const PATCH_TEXT_FIELDS = ["patchText", "patch", "diff", "input"] as const
+
+/** Protocol fields that carry the tool call id on tool result blocks and messages. */
+const TOOL_USE_ID_FIELDS = ["tool_use_id", "tool_call_id", "toolCallId"] as const
+
+/** Patch header path sentinel representing creation or deletion rather than a file on disk. */
+const DEV_NULL_PATH = "/dev/null"
+
 /** A tool call of the call: the tool and the file it touches. */
 interface ToolCall {
   /** The id of the call, as the tool result of it names it. */
@@ -30,10 +42,14 @@ interface ToolCall {
   readonly name: string
   /** The file the tool touches, when it touches one. */
   readonly path?: string
+  /** Every file path extracted from a write or patch tool call. */
+  readonly writePaths: readonly string[]
   /** The first line of the file the tool reads. */
   readonly start?: number
   /** The last line of the file the tool reads; undefined when the tool read to its end. */
   readonly end?: number
+  /** Whether the read call specified a valid line range (non-negative offset, positive limit). */
+  readonly validRange: boolean
 }
 
 /** The result of a tool call in the context: the lines it occupies and how big it is. */
@@ -70,9 +86,10 @@ export function standaloneCuts(input: StandaloneInput): CutUnit[] {
   const { config } = input
   if (!config.duplicateFileReads.enabled && !config.bulkyToolOutputs.enabled) return []
   const calls = toolCallsOf(input.body)
+  const succeeded = successfulToolResultIds(input.body)
   const cuts: CutUnit[] = []
   for (const result of input.results) {
-    const cut = cutOf(result, calls, input)
+    const cut = cutOf(result, calls, succeeded, input)
     if (cut) cuts.push(cut)
   }
   return cuts
@@ -81,19 +98,19 @@ export function standaloneCuts(input: StandaloneInput): CutUnit[] {
 /**
  * The cut of one tool result, when a rule of the configuration cuts it.
  *
- * The rule of the duplicate file reads comes first: a read that a later read made out of date
- * is out of date whether it is bulky or not.
+ * Duplicate file reads take precedence over bulky outputs because superseded reads are stale regardless of size.
  */
 function cutOf(
   result: ToolResultSpan,
   calls: readonly ToolCall[],
+  succeeded: ReadonlySet<string>,
   input: StandaloneInput,
 ): CutUnit | undefined {
   const index = calls.findIndex((call) => call.id === result.toolUseId)
   if (index < 0) return undefined
   const call = calls[index]
   if (input.config.duplicateFileReads.enabled) {
-    const later = supersededBy(call, calls, index)
+    const later = supersededBy(call, calls, index, succeeded)
     if (later) return duplicateUnit(result, call)
   }
   if (input.config.bulkyToolOutputs.enabled) {
@@ -107,20 +124,21 @@ function cutOf(
 }
 
 /**
- * The later read that made a read out of date.
+ * Finds a later successful read covering the same file range with no intervening write.
  *
- * The later read has to cover the range of the earlier one, and no write to the file may
- * stand between them: a file that was written again is not the file that was read.
+ * Errored or unanswered reads never supersede an earlier successful read.
  */
 function supersededBy(
   call: ToolCall,
   calls: readonly ToolCall[],
   index: number,
+  succeeded: ReadonlySet<string>,
 ): ToolCall | undefined {
-  if (!isRead(call) || !call.path) return undefined
+  if (!isRead(call) || !call.path || !call.validRange) return undefined
   for (let later = index + 1; later < calls.length; later++) {
     const other = calls[later]
-    if (!isRead(other) || other.path !== call.path) continue
+    if (!isRead(other) || !other.validRange || other.path !== call.path) continue
+    if (!succeeded.has(other.id)) continue
     if (!covers(other, call)) continue
     if (writtenBetween(calls, index + 1, later, call.path)) continue
     return other
@@ -136,7 +154,7 @@ function covers(later: ToolCall, earlier: ToolCall): boolean {
   return later.end >= earlier.end
 }
 
-/** Tells whether a file was written between two tool calls. */
+/** Tells whether a write or patch call between two tool calls may have modified `path`. */
 function writtenBetween(
   calls: readonly ToolCall[],
   from: number,
@@ -145,7 +163,9 @@ function writtenBetween(
 ): boolean {
   for (let index = from; index < to; index++) {
     const call = calls[index]
-    if (isWrite(call) && call.path === path) return true
+    if (!isWrite(call)) continue
+    if (call.writePaths.length === 0) return true
+    if (call.writePaths.some((written) => pathsMayMatch(written, path))) return true
   }
   return false
 }
@@ -244,25 +264,95 @@ function toolCallsOf(body: unknown): ToolCall[] {
   return calls
 }
 
-/** One tool call: its tool, its file and the range of the file that it read. */
+/** One tool call: its tool, touched files, and validated read range. */
 function callOf(id: string, name: unknown, input: unknown): ToolCall {
   const tool = typeof name === "string" ? name.toLowerCase() : ""
   const args = isRecord(input) ? input : {}
-  const start = numberOf(args["offset"]) ?? 1
-  const limit = numberOf(args["limit"])
+  const path = pathOf(args)
+  const rawOffset = numberOf(args["offset"])
+  const rawLimit = numberOf(args["limit"])
+  const validRange =
+    (rawOffset === undefined || rawOffset >= 0) && (rawLimit === undefined || rawLimit > 0)
+  const start = validRange ? (rawOffset ?? 1) : undefined
+  const end =
+    validRange && rawLimit !== undefined && start !== undefined ? start + rawLimit - 1 : undefined
   return {
     id,
     name: tool,
-    path: pathOf(args),
+    path,
+    writePaths: WRITE_TOOLS.includes(tool) ? writePathsOf(args, path) : [],
     start,
-    end: limit === undefined ? undefined : start + limit - 1,
+    end,
+    validRange,
   }
 }
 
 /** The file a tool touches, whichever name the protocol of the call gives it. */
 function pathOf(args: Record<string, unknown>): string | undefined {
-  for (const name of ["filePath", "file_path", "path"]) {
+  for (const name of PATH_FIELDS) {
     const value = args[name]
+    if (typeof value === "string" && value.length > 0) return value
+  }
+  return undefined
+}
+
+/** Extracts all file paths touched by a write or patch tool call. */
+function writePathsOf(args: Record<string, unknown>, directPath: string | undefined): string[] {
+  const found = new Set<string>()
+  if (directPath) found.add(directPath)
+  for (const field of PATCH_TEXT_FIELDS) {
+    const body = args[field]
+    if (typeof body !== "string" || body.length === 0) continue
+    for (const match of body.matchAll(/^\*\*\* (?:Update File|Add File|Delete File|Move to):[ \t]*(.+)$/gm)) {
+      const candidate = match[1]?.trim()
+      if (candidate) found.add(candidate)
+    }
+    for (const match of body.matchAll(/^(?:\+\+\+|---)[ \t]+(?:[ab]\/)?([^\t\r\n]+)$/gm)) {
+      const candidate = match[1]?.trim()
+      if (candidate && candidate !== DEV_NULL_PATH) found.add(candidate)
+    }
+  }
+  return [...found]
+}
+
+/** Compares a write path against a read path, handling relative patch headers vs absolute reads. */
+function pathsMayMatch(written: string, readPath: string): boolean {
+  const a = normalizePath(written)
+  const b = normalizePath(readPath)
+  if (a === b) return true
+  return a.endsWith(`/${b}`) || b.endsWith(`/${a}`)
+}
+
+/** Normalizes slashes and leading `./` segments before path comparison. */
+function normalizePath(value: string): string {
+  return value.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "")
+}
+
+/** Collects tool call ids that received a non-error tool result in the conversation. */
+function successfulToolResultIds(body: unknown): Set<string> {
+  const ids = new Set<string>()
+  for (const message of messagesOf(body)) {
+    if (!isRecord(message)) continue
+    if (message["role"] === "tool") {
+      const id = toolResultIdOf(message)
+      if (id && message["is_error"] !== true) ids.add(id)
+      continue
+    }
+    const content = message["content"]
+    if (!Array.isArray(content)) continue
+    for (const part of content) {
+      if (!isRecord(part) || part["type"] !== "tool_result") continue
+      const id = toolResultIdOf(part)
+      if (id && part["is_error"] !== true) ids.add(id)
+    }
+  }
+  return ids
+}
+
+/** Extracts the tool call id from a tool result object across OpenAI and Anthropic shapes. */
+function toolResultIdOf(holder: Record<string, unknown>): string | undefined {
+  for (const field of TOOL_USE_ID_FIELDS) {
+    const value = holder[field]
     if (typeof value === "string" && value.length > 0) return value
   }
   return undefined

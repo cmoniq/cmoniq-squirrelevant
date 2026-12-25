@@ -30,6 +30,8 @@ export interface ControlledCall {
 export interface ControlInput {
   /** The body of the call as it arrived. */
   readonly body: Buffer
+  /** Pre-parsed JSON body when already decoded by the caller, avoiding a second parse. */
+  readonly parsedBody?: unknown
   /** The configuration of the gateway. */
   readonly config: SquirrelevantConfig
   /** The path of the call, as the caller sent it. */
@@ -46,9 +48,9 @@ export interface ControlInput {
  * Controls the context of a call and gives the body back as it is forwarded.
  */
 export function controlCall(input: ControlInput): ControlledCall {
-  const { body, config, path, session, knobs, epochs } = input
+  const { body, parsedBody, config, path, session, knobs, epochs } = input
   try {
-    const context = JSON.parse(body.toString("utf8")) as unknown
+    const context = parsedBody !== undefined ? parsedBody : (JSON.parse(body.toString("utf8")) as unknown)
     const store = new RecallStore(config.storePath, config.retentionSeconds)
     let cuts = 0
     let cutsDeferred = 0

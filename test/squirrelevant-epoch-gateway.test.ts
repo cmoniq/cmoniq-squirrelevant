@@ -158,3 +158,46 @@ test("TST-SRT-011: a route that cuts at once applies every eligible cut on the s
   await gateway.close()
   await hop.close()
 })
+
+test("TST-SRT-010/011: Claude Code requests with changing billing-header cch share one epoch and flush cuts", async () => {
+  const hop = await startFakeNextHop(() => ({ body: "{}" }))
+  const gateway = new SquirrelevantServer({
+    config: () =>
+      buildConfig({
+        switch: true,
+        nextHops: {
+          "/v1/chat/completions": `http://127.0.0.1:${hop.port}`,
+          "/v1/messages": `http://127.0.0.1:${hop.port}`,
+        },
+        cache: {
+          ...DEFAULT_CACHE_KNOBS,
+          routes: { "/v1/messages": { cachePolicy: "cache-aware", maxHoldCalls: 1 } },
+        },
+      }),
+  })
+  const port = await gateway.listen(0)
+  const makeBody = (cch: string) =>
+    JSON.stringify({
+      model: "claude-opus",
+      metadata: { user_id: "user_abc_account_xyz_session_claude-e2e-1" },
+      system: [
+        { type: "text", text: `x-anthropic-billing-header: cc_version=2.1.340; cc_entrypoint=cli; cch=${cch};` },
+        { type: "text", text: "You are Claude Code." },
+      ],
+      messages: [{ role: "user", content: contextWithArea() }],
+    })
+
+  // Turn 1 holds cuts; Turn 2 changes cch= but shares the same epoch and flushes cuts (keeping billing header intact).
+  await callGateway(port, "/v1/messages", makeBody("11111"))
+  await callGateway(port, "/v1/messages", makeBody("22222"))
+  const forwarded1 = hop.calls[0]?.body.toString("utf8") ?? ""
+  const forwarded2 = hop.calls[1]?.body.toString("utf8") ?? ""
+
+  if (!forwarded1.includes("the reading of M3")) throw new Error("turn 1 did not hold cuts")
+  if (forwarded2.includes("the reading of M3")) throw new Error("turn 2 with new cch= failed to flush held cuts")
+  if (!forwarded2.includes("squirrelevant has cut the context area")) throw new Error("turn 2 carried no cut note")
+  if (!forwarded2.includes("cch=22222")) throw new Error("forwarded request lost its billing header")
+
+  await gateway.close()
+  await hop.close()
+})

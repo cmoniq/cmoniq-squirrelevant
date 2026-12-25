@@ -35,12 +35,9 @@ export interface CacheKnobs {
 }
 
 /**
- * The knobs of a route that the configuration does not name.
+ * Default cache knobs mirroring published provider prompt-cache pricing and TTLs.
  *
- * The prices follow the published ones of the providers: Anthropic writes a cached prefix at
- * 1.25 of the price of the tokens and reads it at 0.1, and it keeps a prefix warm for five
- * minutes. MiniMax speaks the Anthropic protocol with the same cache semantics. The bytes
- * and the calls are the ones of a session that works for minutes at a time.
+ * `maxHoldCalls` defaults to 48 so warm cache rewrites amortize instead of flushing prematurely.
  */
 export const DEFAULT_CACHE_KNOBS: CacheKnobs = {
   cachePolicy: "immediate",
@@ -50,7 +47,7 @@ export const DEFAULT_CACHE_KNOBS: CacheKnobs = {
   expectedHorizonCalls: 10,
   minFlushBytes: 4096,
   maxDeferredBytes: 262144,
-  maxHoldCalls: 8,
+  maxHoldCalls: 48,
   compactionDropRatio: 0.3,
 }
 

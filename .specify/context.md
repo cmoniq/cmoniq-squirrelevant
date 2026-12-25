@@ -26,7 +26,7 @@ and creates no recall entry. Unpaired anchors remain text (SRQ-SRT-006).
 
 | Area rule | Landmark kind | Condition at the start | Condition at the end | State |
 |---|---|---|---|---|
-| `rattorney` | `rattorney.message` | always holds | never holds | open |
+| `rattorney` | `rattorney.message` | always holds | never holds | implemented |
 | | `rattorney.decision` | always holds | always holds | |
 | | `rattorney.request`, `rattorney.question`, `rattorney.validation`, `rattorney.commit` | a later landmark of the kind `rattorney.decision` has the same origin | the same | |
 

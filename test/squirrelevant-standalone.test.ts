@@ -248,3 +248,97 @@ test("TST-SRT-012: standalone rules do not overlap a Tier 2 section cut inside a
     throw new Error("a standalone cut overlapped a Tier 2 section cut")
   }
 })
+
+test("TST-SRT-012: a later failed or unanswered Read never supersedes an earlier valid Read", () => {
+  const errored = callWithReads(1, 10)
+  const messages = errored["messages"] as Array<{ content: Array<Record<string, unknown>> }>
+  messages[4].content[0]["is_error"] = true
+  applyContextControl(errored, { keepKinds: [], standalone: DUPLICATE_READS })
+  if (resultText(errored, 2) !== "the first read") {
+    throw new Error("an errored later Read superseded an earlier valid Read")
+  }
+
+  const unanswered = callWithReads(1, 10)
+  ;(unanswered["messages"] as unknown[]).pop()
+  applyContextControl(unanswered, { keepKinds: [], standalone: DUPLICATE_READS })
+  if (resultText(unanswered, 2) !== "the first read") {
+    throw new Error("an unanswered later Read superseded an earlier valid Read")
+  }
+})
+
+test("TST-SRT-012: apply_patch and unified patch targeting the file block duplicateFileReads, while unrelated patches do not", () => {
+  const matchingPatch = callWithReads(1, 10)
+  ;(matchingPatch["messages"] as Array<Record<string, unknown>>).splice(3, 0, {
+    role: "assistant",
+    content: [
+      {
+        type: "tool_use",
+        id: "toolu_patch_hit",
+        name: "apply_patch",
+        input: { patchText: "*** Begin Patch\n*** Update File: a-file.ts\n@@\n-old\n+new\n*** End Patch" },
+      },
+    ],
+  })
+  applyContextControl(matchingPatch, { keepKinds: [], standalone: DUPLICATE_READS })
+  if (resultText(matchingPatch, 2) !== "the first read") {
+    throw new Error("an intervening apply_patch on the same file failed to block duplicateFileReads")
+  }
+
+  const unrelatedPatch = callWithReads(1, 10)
+  ;(unrelatedPatch["messages"] as Array<Record<string, unknown>>).splice(3, 0, {
+    role: "assistant",
+    content: [
+      {
+        type: "tool_use",
+        id: "toolu_patch_other",
+        name: "apply_patch",
+        input: { patchText: "*** Begin Patch\n*** Update File: src/other.ts\n@@\n-a\n+b\n*** End Patch" },
+      },
+    ],
+  })
+  applyContextControl(unrelatedPatch, { keepKinds: [], standalone: DUPLICATE_READS })
+  if (!resultText(unrelatedPatch, 2).includes("squirrelevant recall tool-result:toolu_first")) {
+    throw new Error("an apply_patch targeting an unrelated file unexpectedly blocked duplicateFileReads")
+  }
+
+  const unifiedDiff = callWithReads(1, 10)
+  ;(unifiedDiff["messages"] as Array<Record<string, unknown>>).splice(3, 0, {
+    role: "assistant",
+    content: [
+      {
+        type: "tool_use",
+        id: "toolu_diff_hit",
+        name: "patch",
+        input: { diff: "--- a/a-file.ts\n+++ b/a-file.ts\n@@ -1 +1 @@\n-old\n+new" },
+      },
+    ],
+  })
+  applyContextControl(unifiedDiff, { keepKinds: [], standalone: DUPLICATE_READS })
+  if (resultText(unifiedDiff, 2) !== "the first read") {
+    throw new Error("an intervening unified diff patch failed to block duplicateFileReads")
+  }
+
+  const unparseablePatch = callWithReads(1, 10)
+  ;(unparseablePatch["messages"] as Array<Record<string, unknown>>).splice(3, 0, {
+    role: "assistant",
+    content: [{ type: "tool_use", id: "toolu_patch_opaque", name: "apply_patch", input: { raw: "opaque" } }],
+  })
+  applyContextControl(unparseablePatch, { keepKinds: [], standalone: DUPLICATE_READS })
+  if (resultText(unparseablePatch, 2) !== "the first read") {
+    throw new Error("an intervening write tool with no extractable path did not fail closed")
+  }
+})
+
+test("TST-SRT-012: non-positive read limit or negative offset is ignored by duplicateFileReads", () => {
+  const zeroLimit = callWithReads(1, 0)
+  applyContextControl(zeroLimit, { keepKinds: [], standalone: DUPLICATE_READS })
+  if (resultText(zeroLimit, 2) !== "the first read") {
+    throw new Error("a later read with limit=0 superseded an earlier read")
+  }
+
+  const negOffset = callWithReads(-5, 20)
+  applyContextControl(negOffset, { keepKinds: [], standalone: DUPLICATE_READS })
+  if (resultText(negOffset, 2) !== "the first read") {
+    throw new Error("a later read with negative offset superseded an earlier read")
+  }
+})

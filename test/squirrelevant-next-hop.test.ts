@@ -4,7 +4,12 @@ import { createServer as createHttp2Server, type ServerHttp2Stream } from "node:
 import type { AddressInfo } from "node:net"
 import { test } from "node:test"
 import { fetch as undiciFetch } from "undici"
-import { dispatcherFor } from "../src/next-hop.js"
+import {
+  dispatcherFor,
+  nextHopConnectOptions,
+  NextHopPool,
+  SIGN_OF_LIFE_MS,
+} from "../src/next-hop.js"
 import { SquirrelevantServer } from "../src/server.js"
 import { buildConfig, callGateway } from "./helpers.js"
 
@@ -128,3 +133,48 @@ async function waitUntil(isReached: () => boolean, what: string): Promise<void> 
   }
   throw new Error(`${what} did not happen within three seconds`)
 }
+
+test("nextHopConnectOptions enables 20-second TCP keep-alive and prefers HTTP/2 over ALPN", () => {
+  const options = nextHopConnectOptions()
+  assert.ok(options && typeof options === "object")
+  assert.equal(options.keepAlive, true)
+  assert.equal(options.keepAliveInitialDelay, SIGN_OF_LIFE_MS)
+  assert.equal(options.preferH2, true)
+})
+
+test("NextHopPool reuses dispatchers per timeout and closes them cleanly on shutdown", async () => {
+  const pool = new NextHopPool()
+  const first = pool.get(30)
+  const second = pool.get(30)
+  const other = pool.get(60)
+  assert.equal(first, second)
+  assert.notEqual(first, other)
+  await pool.close()
+  assert.equal(first.closed, true)
+  assert.equal(other.closed, true)
+})
+
+test("the gateway reuses one upstream TCP connection across sequential calls", async () => {
+  let connections = 0
+  const hop: Server = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json" })
+    response.end(JSON.stringify({ ok: true }))
+  })
+  hop.on("connection", () => {
+    connections += 1
+  })
+  await new Promise<void>((resolve) => hop.listen(0, "127.0.0.1", () => resolve()))
+  const hopPort = (hop.address() as AddressInfo).port
+  const gateway = await gatewayInFrontOf({ port: hopPort }, 30)
+  try {
+    for (let i = 0; i < 3; i += 1) {
+      const answer = await callGateway(gateway.port, "/v1/chat/completions", JSON.stringify({ model: "m" }))
+      assert.equal(answer.status, 200)
+    }
+    assert.equal(connections, 1)
+  } finally {
+    await gateway.close()
+    hop.closeAllConnections()
+    hop.close()
+  }
+})

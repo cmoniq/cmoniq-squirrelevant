@@ -3,7 +3,7 @@ import { dirname, join } from "node:path"
 import { readCacheConfig, type CacheConfig } from "./cache-config.js"
 import { isRecord, showValue } from "./config-values.js"
 import { reportWarning } from "./logging/output.js"
-import { configPath, storePath } from "./paths.js"
+import { configPath, expandHomePath, storePath } from "./paths.js"
 import { configIgnoredWarning } from "./refusals.js"
 import { readStandaloneConfig, type StandaloneConfig } from "./standalone-config.js"
 
@@ -289,7 +289,7 @@ function readRetentionSeconds(
   return { ok: true, value }
 }
 
-/** Reads the place of the store of what the control cut. */
+/** Reads the place of the store of what the control cut, expanding a leading `~`. */
 function readStorePath(
   raw: Record<string, unknown>,
 ): { ok: true; value: string } | { ok: false; reason: string } {
@@ -298,7 +298,7 @@ function readStorePath(
   if (typeof value !== "string" || value.length === 0) {
     return { ok: false, reason: `the field storePath must name the place of the store, and the value was: ${showValue(value)}` }
   }
-  return { ok: true, value }
+  return { ok: true, value: expandHomePath(value) }
 }
 
 /** Reads the next hop of every protocol. */
