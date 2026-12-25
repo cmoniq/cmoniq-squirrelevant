@@ -35,6 +35,12 @@ export { areaNote, cutContext, sectionNote } from "./cut.js"
 export type { CutInput, CutNote, CutResult, CutUnit, RecoveredCut } from "./cut.js"
 export { DEFAULT_CACHE_KNOBS, readCacheConfig, resolveCacheKnobs } from "./cache-config.js"
 export type { CacheConfig, CacheConfigResult, CacheKnobs, CachePolicy } from "./cache-config.js"
+export {
+  DEFAULT_COMPACTION_CONFIG,
+  DEFAULT_MAX_PRESERVED_RECALL_IDS,
+  readCompactionConfig,
+} from "./compaction-config.js"
+export type { CompactionConfig, CompactionConfigResult } from "./compaction-config.js"
 export { DEFAULT_STANDALONE_CONFIG, readStandaloneConfig } from "./standalone-config.js"
 export type {
   BulkyToolOutputsConfig,
@@ -52,6 +58,8 @@ export type {
   EpochDecision,
   EpochInput,
   FlushReason,
+  SessionEpochSnapshot,
+  SessionRecallRecord,
 } from "./epoch.js"
 export { controlCall } from "./controlled-call.js"
 export type { ControlledCall, ControlInput } from "./controlled-call.js"
@@ -86,7 +94,28 @@ export type { NextHopCall, NextHopResult } from "./next-hop.js"
 export { CALL_FIELDS, HEALTH_PATH, MAX_BODY_BYTES, RECALL_PATH, SquirrelevantServer } from "./server.js"
 export type { ServerDependencies } from "./server.js"
 export { clearRuntimeToggleCache, isSquirrelevantRuntimeEnabled } from "./runtime-toggle.js"
-export { SESSION_HEADER, fallbackSessionKey, headerSessionOf, resolveSessionKey } from "./session-key.js"
+export { SESSIONS_PATH, handleSessionsRequest, selectActiveRecalls } from "./session-api.js"
+export type {
+  ActiveRecallPointer,
+  SessionApiDependencies,
+  SessionStatusPayload,
+} from "./session-api.js"
+export {
+  CLAUDE_SESSION_HEADER,
+  SESSION_HEADER,
+  callerSessionScopeOf,
+  fallbackSessionKey,
+  headerSessionOf,
+  resolveSessionKey,
+} from "./session-key.js"
+export {
+  DEFAULT_HOOK_TIMEOUT_MS,
+  SQUIRRELEVANT_TOOL_ORDER,
+  buildCompactionRecallDirective,
+  createSquirrelevantTool,
+  resolveGatewayUrl,
+} from "./ide-hook.js"
+export type { SquirrelevantToolOptions } from "./ide-hook.js"
 export { EMPTY_TOKEN_USAGE, createUsageTap, extractUsageFromPayload } from "./usage-tap.js"
 export type { TokenUsage, UsageTap } from "./usage-tap.js"
 export { VERSION } from "./version.js"

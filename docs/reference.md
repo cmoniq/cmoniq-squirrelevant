@@ -183,6 +183,16 @@ Unknown tools are left untouched. Replaced results leave a short note naming the
 
 Genuine `<tool>.terraform` context sections and landmarks are always omitted from forwarded model calls (without creating a recall note or recall-store entry) while staying in the host session transcript for later calls. When a `rizzstructions.terraform` names an origin, every earlier `rizzstructions.*` section of that origin is treated as no longer relevant (cut immediately under `"immediate"`, or held and flushed with the session epoch under `"cache-aware"`), while sections after the terraform or of other origins stay untouched.
 
+### Compaction & Loopback Session API (`SRQ-SRT-019`, `SRQ-SRT-020`)
+
+| Setting / Route | Description | Default |
+| :--- | :--- | :--- |
+| `compaction.maxPreservedRecallIds` | Maximum active non-expired recall pointers returned by `GET /sessions/<id>` and preserved on IDE compaction (`0` disables) | `10` |
+| `GET /sessions/<id>` | Resolves `<id>` by exact session key, OpenCode session header, or Claude Code caller session id and returns `session`, `lastPromptTokens`, `heldCuts`, `heldBytes`, and TTL-verified `activeRecallIds` | Loopback only |
+| `POST /sessions/<id>/reset` | Clears in-memory epoch and recall state for `<id>` (invoked by `createSquirrelevantTool()` on `compaction.after`) | Loopback only |
+
+`squirrelevant init` and `update` register `createSquirrelevantTool` under `tools.squirrelevant.ideHooks` in `~/.config/cmoniq/cmoniq-tools.json` and install the shared `@cmoniq/cmoniq-ide-adapter` plugin slot for detected IDEs; `squirrelevant uninstall` removes the shared slot only when no other registered tool declares `ideHooks`.
+
 ---
 
 ## Recall Store
@@ -246,7 +256,7 @@ npm test
 - **Context & marks:** `applyContextControl`, `MARK_PREFIX`, `isTerraformKind`, `parseContextMark`, `resolveContextMarks`, `terraformLines`, `AREA_RULES`, `RIZZSTRUCTIONS_TERRAFORM_KIND`, `SECTION_RULES`, `areaRuleOf`, `sectionRuleOf`, `holdsCondition`, `cutContext`, `areaNote`, `sectionNote`
 - **Cache epochs & config:** `DEFAULT_CACHE_KNOBS`, `readCacheConfig`, `resolveCacheKnobs`, `CacheEpochs`, `controlCall`
 - **Standalone rules:** `DEFAULT_STANDALONE_CONFIG`, `readStandaloneConfig`, `standaloneCuts`
-- **Gateway, recall & telemetry:** `SquirrelevantServer`, `RecallStore`, `ConfigHolder`, `loadConfig`, `parseConfig`, `callNextHop`, `dispatcherFor`, `NextHopPool`, `resolveSessionKey`, `createUsageTap`, `extractUsageFromPayload`, `isSquirrelevantRuntimeEnabled`, `clearRuntimeToggleCache`, `VERSION`
+- **Gateway, recall & telemetry:** `SquirrelevantServer`, `RecallStore`, `ConfigHolder`, `loadConfig`, `parseConfig`, `callNextHop`, `dispatcherFor`, `NextHopPool`, `resolveSessionKey`, `callerSessionScopeOf`, `createUsageTap`, `extractUsageFromPayload`, `isSquirrelevantRuntimeEnabled`, `clearRuntimeToggleCache`, `SESSIONS_PATH`, `handleSessionsRequest`, `selectActiveRecalls`, `DEFAULT_COMPACTION_CONFIG`, `readCompactionConfig`, `createSquirrelevantTool`, `buildCompactionRecallDirective`, `VERSION`
 
 </details>
 

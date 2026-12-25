@@ -42,6 +42,18 @@ export function headerSessionOf(
   return readHeaderValue(headers, SESSION_HEADER)
 }
 
+/** Reads a non-secret caller session identifier (OpenCode header or Claude Code session id) for loopback session lookup. */
+export function callerSessionScopeOf(
+  headers: Record<string, string | string[] | undefined>,
+  body?: unknown,
+): string | null {
+  const openCode = headerSessionOf(headers)
+  if (openCode) return openCode
+  const parsed = parseBodyIfNeeded(body)
+  const scope = extractCallerSessionScope(isRecord(parsed) ? parsed : {}, headers)
+  return scope.length > 0 ? scope : null
+}
+
 /**
  * Derives a deterministic hashed session key from leading system text, first user message, and optional caller scope.
  *

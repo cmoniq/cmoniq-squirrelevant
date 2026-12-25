@@ -147,6 +147,8 @@ function initDocument(result: InitResult): Record<string, unknown> {
     skipped: result.skipped,
     registryPath: result.registryPath,
     skillsWritten: result.skillsWritten,
+    ideSlotsWritten: result.ideSlotsWritten,
+    ideSlotFailures: result.ideSlotFailures,
   }
 }
 
@@ -158,6 +160,7 @@ function initLines(result: InitResult): string[] {
     `  the backup of the upstream ${result.backupPath} (${result.backupWritten ? "written" : "kept"})`,
     `  the registry of the tools of the machine ${result.registryPath}`,
     `  the bundled skills (${result.skillsWritten.length} written)`,
+    `  the shared IDE plugin slots (${result.ideSlotsWritten.length} files written)`,
   ]
   for (const [name, upstream] of Object.entries(result.upstreams)) {
     lines.push(`  the upstream ${name} -> ${upstream}`)
@@ -183,6 +186,8 @@ function updateDocument(result: UpdateResult): Record<string, unknown> {
     skipped: result.skipped,
     registryPath: result.registryPath,
     skillsWritten: result.skillsWritten,
+    ideSlotsWritten: result.ideSlotsWritten,
+    ideSlotFailures: result.ideSlotFailures,
   }
 }
 
@@ -194,6 +199,7 @@ function updateLines(result: UpdateResult): string[] {
     `  the backup of the upstream ${result.backupPath} (${result.backupWritten ? "written" : "kept"})`,
     `  the registry of the tools of the machine ${result.registryPath}`,
     `  the bundled skills (${result.skillsWritten.length} written)`,
+    `  the shared IDE plugin slots (${result.ideSlotsWritten.length} files written)`,
   ]
   for (const route of result.changed) {
     lines.push(`  ${route.consumer}: ${route.path} ${route.keyPath.join(".")} -> ${route.to}`)
@@ -215,6 +221,8 @@ function uninstallDocument(result: UninstallResult): Record<string, unknown> {
     registryPath: result.registryPath,
     registryEntryRemoved: result.registryEntryRemoved,
     skillsRemoved: result.skillsRemoved,
+    slotsRemoved: result.slotsRemoved,
+    slotsPreservedFor: result.slotsPreservedFor,
   }
 }
 
@@ -228,6 +236,9 @@ function uninstallLines(result: UninstallResult): string[] {
     })`,
     `  the configuration ${result.configPath} (${result.configRemoved ? "removed" : "kept"})`,
     `  the bundled skills (${result.skillsRemoved.length} removed)`,
+    result.slotsPreservedFor.length > 0
+      ? `  the shared IDE plugin slots (preserved for ${result.slotsPreservedFor.join(", ")})`
+      : `  the shared IDE plugin slots (${result.slotsRemoved.length} IDE(s) removed)`,
   ]
   for (const route of result.restored) {
     lines.push(`  ${route.consumer}: ${route.path} ${route.keyPath.join(".")} -> ${route.to}`)

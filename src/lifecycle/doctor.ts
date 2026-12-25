@@ -12,6 +12,7 @@ import { storePath } from "../paths.js"
 import { detectRoutes } from "./consumers.js"
 import { isOwnLoopback, loopbackOrigin } from "./upstream-chain.js"
 import { TOOL_NAME, readToolEntry } from "./tools-registry.js"
+import { checkSquirrelevantIdeHooks } from "./ide-hooks.js"
 import { checkSquirrelevantSkills } from "./skills.js"
 import { readSquirrelevantTelemetryStatus } from "./telemetry.js"
 import type { TelemetryDoctorStatus } from "@cmoniq/cmoniq-config"
@@ -60,6 +61,7 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     checkRecallStore(config.ok ? config.config.storePath : storePath()),
     checkIdeRouting(port),
     checkToolsRegistry(),
+    checkSquirrelevantIdeHooks(),
     checkSkills(options.configPath),
   ]
   return {

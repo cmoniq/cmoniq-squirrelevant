@@ -30,6 +30,8 @@ export interface UpdateResult {
   readonly skipped: readonly SkippedRoute[]
   readonly registryPath: string
   readonly skillsWritten: readonly string[]
+  readonly ideSlotsWritten: readonly string[]
+  readonly ideSlotFailures: readonly string[]
 }
 
 /** The answer of the refresh of the gateway. */
@@ -80,6 +82,8 @@ export function runUpdate(options: UpdateOptions): UpdateOutcome {
       skipped: outcome.result.skipped,
       registryPath: outcome.result.registryPath,
       skillsWritten: outcome.result.skillsWritten,
+      ideSlotsWritten: outcome.result.ideSlotsWritten,
+      ideSlotFailures: outcome.result.ideSlotFailures,
     },
   }
 }

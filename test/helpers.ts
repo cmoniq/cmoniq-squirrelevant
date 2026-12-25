@@ -8,6 +8,7 @@ import type { AddressInfo } from "node:net"
 import { after } from "node:test"
 import { createLogger } from "@cmoniq/cmoniq-logging"
 import { DEFAULT_CACHE_KNOBS } from "../src/cache-config.js"
+import { DEFAULT_COMPACTION_CONFIG } from "../src/compaction-config.js"
 import { DEFAULT_STANDALONE_CONFIG } from "../src/standalone-config.js"
 import type { SquirrelevantConfig } from "../src/config.js"
 import { setLogger } from "../src/logging/logger.js"
@@ -188,6 +189,7 @@ export function buildConfig(overrides: Partial<SquirrelevantConfig> = {}): Squir
     storePath: scratchStorePath,
     cache: { ...DEFAULT_CACHE_KNOBS, routes: {} },
     standalone: DEFAULT_STANDALONE_CONFIG,
+    compaction: DEFAULT_COMPACTION_CONFIG,
     ...overrides,
   }
 }

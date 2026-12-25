@@ -1,6 +1,7 @@
 import { readFileSync, watch, type FSWatcher } from "node:fs"
 import { dirname, join } from "node:path"
 import { readCacheConfig, type CacheConfig } from "./cache-config.js"
+import { readCompactionConfig, type CompactionConfig } from "./compaction-config.js"
 import { isRecord, showValue } from "./config-values.js"
 import { reportWarning } from "./logging/output.js"
 import { configPath, expandHomePath, storePath } from "./paths.js"
@@ -55,6 +56,8 @@ export interface SquirrelevantConfig {
   cache: CacheConfig
   /** The standalone rules: the cuts that need no mark of the context (SRQ-SRT-012). */
   standalone: StandaloneConfig
+  /** Compaction recall preservation settings for `/sessions/<id>` and IDE hooks (SRQ-SRT-019, SRQ-SRT-020). */
+  compaction: CompactionConfig
 }
 
 /** The outcome of reading a configuration: the configuration, or the reason it is refused. */
@@ -154,6 +157,8 @@ export function parseConfig(text: string): ConfigResult {
   if (!cache.ok) return cache
   const standalone = readStandaloneConfig(raw["standalone"])
   if (!standalone.ok) return standalone
+  const compaction = readCompactionConfig(raw["compaction"])
+  if (!compaction.ok) return compaction
 
   return {
     ok: true,
@@ -168,6 +173,7 @@ export function parseConfig(text: string): ConfigResult {
       storePath: store.value,
       cache: cache.value,
       standalone: standalone.value,
+      compaction: compaction.value,
     },
   }
 }

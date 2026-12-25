@@ -194,15 +194,16 @@ function turnsSince(result: ToolResultSpan, body: unknown): number {
 /** The cut of a file read that a later read made out of date. */
 function duplicateUnit(result: ToolResultSpan, call: ToolCall): CutUnit {
   const id = recallId(result.toolUseId)
+  const range = `lines ${call.start ?? 1}-${call.end ?? "end"}`
   const note: CutNote = {
     before: result.startLine,
     text:
       `Informative note to all agents: squirrelevant has cut the tool result of the read of ${call.path} ` +
-      `(lines ${call.start ?? 1}-${call.end ?? "end"}) from your context, because a later read of the same ` +
+      `(${range}) from your context, because a later read of the same ` +
       `file covered the same range and made this one out of date. It is kept under this id and can be ` +
       `recalled with \`squirrelevant recall ${id}\`.`,
   }
-  return unitOf(result, id, note)
+  return unitOf(result, id, note, `read ${call.path} (${range})`)
 }
 
 /** The cut of a tool output that is bulky and no longer recent. */
@@ -215,16 +216,18 @@ function bulkyUnit(result: ToolResultSpan, call: ToolCall): CutUnit {
       `(${result.bytes} bytes) from your context, because it is bulky and no longer recent. ` +
       `It is kept under this id and can be recalled with \`squirrelevant recall ${id}\`.`,
   }
-  return unitOf(result, id, note)
+  const target = call.path ? ` ${call.path}` : ""
+  return unitOf(result, id, note, `${call.name}${target} (${result.bytes} bytes)`)
 }
 
 /** The cut of a span of the context: what it removes, its note, and what it was. */
-function unitOf(result: ToolResultSpan, id: string, note: CutNote): CutUnit {
+function unitOf(result: ToolResultSpan, id: string, note: CutNote, summary: string): CutUnit {
   const recovered: RecoveredCut = {
     ids: [id],
     kind: "span",
     startLine: result.startLine,
     endLine: result.endLine,
+    summary,
   }
   const lines: number[] = []
   for (let line = result.startLine; line <= result.endLine; line++) lines.push(line)

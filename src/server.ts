@@ -12,7 +12,8 @@ import { reportRefusal, reportWarning } from "./logging/output.js"
 import { answerHeaders, callNextHop, NextHopPool } from "./next-hop.js"
 import { RecallStore } from "./recall-store.js"
 import { isSquirrelevantRuntimeEnabled } from "./runtime-toggle.js"
-import { fallbackSessionKey, headerSessionOf } from "./session-key.js"
+import { handleSessionsRequest, SESSIONS_PATH } from "./session-api.js"
+import { callerSessionScopeOf, fallbackSessionKey, headerSessionOf } from "./session-key.js"
 import { createUsageTap, EMPTY_TOKEN_USAGE, type TokenUsage } from "./usage-tap.js"
 import {
   bodyRefusal,
@@ -127,6 +128,13 @@ export class SquirrelevantServer {
       this.answerRecall(path, request, response)
       return
     }
+    if (path === SESSIONS_PATH || path.startsWith(`${SESSIONS_PATH}/`)) {
+      handleSessionsRequest(path, request, response, {
+        epochs: this.epochs,
+        config: this.dependencies.config(),
+      })
+      return
+    }
     const config = this.dependencies.config()
     const switched = this.effectiveSwitch(config)
     using call = getLogger().outcomeLine("call", CALL_FIELDS)
@@ -146,10 +154,11 @@ export class SquirrelevantServer {
       return
     }
 
-    // Parse the caller's original body once when needed for fallback session hashing and cuts.
     const headerSession = headerSessionOf(request.headers)
     const parsedBody = headerSession === null ? parseJsonBuffer(body.value) : undefined
     const session = headerSession ?? (parsedBody !== undefined ? fallbackSessionKey(parsedBody, request.headers) : null)
+    const callerScope = headerSession ?? (parsedBody !== undefined ? callerSessionScopeOf(request.headers, parsedBody) : null)
+    if (session && callerScope) this.epochs.recordCallerScope(session, callerScope, body.value.length)
     const knobs = resolveCacheKnobs(config.cache, path, route.protocolPath)
     const controlled = switched
       ? controlCall({
@@ -189,16 +198,13 @@ export class SquirrelevantServer {
       return
     }
     const usage = await writeAnswer(response, outcome.response, outcome.release, path)
+    const promptTokens = (usage.tokens_in ?? 0) + (usage.cache_read_tokens ?? 0) + (usage.cache_write_tokens ?? 0)
+    if (session && promptTokens > 0) this.epochs.recordUsage(session, promptTokens)
     call.set({ ...usage, status: outcome.response.status })
     call.end("answered", { message: "the next hop answered the call" })
   }
 
-  /**
-   * Answers the liveness probe of the gateway.
-   *
-   * The probe is not a model call: it writes no outcome line and no warning, so that a
-   * watcher that asks every few seconds does not fill the archive of the run.
-   */
+  /** Answers the liveness probe without writing an outcome line to the run archive. */
   private answerHealth(request: IncomingMessage, response: ServerResponse): void {
     if (request.method !== "GET") {
       const message = healthMethodRefusal(request.method ?? "", HEALTH_PATH)
@@ -222,12 +228,7 @@ export class SquirrelevantServer {
     return isSquirrelevantRuntimeEnabled(this.dependencies.env)
   }
 
-  /**
-   * Answers the request for what the control cut under an id.
-   *
-   * The answer is the text of the cut as it was before the cut, with the ids and the kind
-   * of what was cut (SRQ-SRT-005).
-   */
+  /** Answers the request for what the control cut under an id (SRQ-SRT-005). */
   private answerRecall(path: string, request: IncomingMessage, response: ServerResponse): void {
     if (request.method !== "GET") {
       const message = recallMethodRefusal(request.method ?? "", path)

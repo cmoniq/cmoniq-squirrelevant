@@ -67,6 +67,8 @@ export interface RecoveredCut {
   readonly startLine: number
   /** The last line of what was cut. */
   readonly endLine: number
+  /** Optional concise non-secret label describing what was cut for compaction recall lists. */
+  readonly summary?: string
 }
 
 /** What the control needs to decide the cut. */
@@ -107,6 +109,7 @@ export function cutContext(input: CutInput): CutResult {
       kind: "section",
       startLine: section.startLine,
       endLine: section.endLine,
+      summary: `${section.markKind} (${section.origin})`,
     }
     // Emit the section unit even when an enclosing area is eligible: while that area is held by
     // the cache epoch, an already-committed section cut must stay applied so the prefix stays
@@ -138,6 +141,7 @@ export function cutContext(input: CutInput): CutResult {
       kind: "area",
       startLine: area.start.line + 1,
       endLine: area.end.line - 1,
+      summary: `${area.start.markKind} (${area.start.origin})..${area.end.markKind} (${area.end.origin})`,
     }
     notes.push(note)
     recovered.push(cut)

@@ -13,6 +13,7 @@ import { writeFileAtomic } from "./atomic-write.js"
 import { removeJsonMember, replaceJsonValue } from "./json-surgery.js"
 import { backupPathFor, readBackup, type BackupRoute } from "./upstream-backup.js"
 import { TOOL_NAME, removeToolEntry, registryPath } from "./tools-registry.js"
+import { removeUnusedSquirrelevantIdeSlots } from "./ide-hooks.js"
 import { removeSquirrelevantSkills } from "./skills.js"
 import { clearSquirrelevantInstallIdIfLastPurged } from "./telemetry.js"
 
@@ -54,6 +55,10 @@ export interface UninstallResult {
   readonly registryEntryRemoved: boolean
   /** Skill and rizzplay files removed during uninstall. */
   readonly skillsRemoved: readonly string[]
+  /** Agentic IDEs whose shared ide-adapter plugin slot was removed. */
+  readonly slotsRemoved: readonly string[]
+  /** Other registered tools for which shared IDE plugin slots were preserved. */
+  readonly slotsPreservedFor: readonly string[]
 }
 
 /** The outcome of the removal: what it did, or why it did nothing. */
@@ -74,6 +79,7 @@ export function runUninstall(options: UninstallOptions): UninstallOutcome {
   const restored = restoreConsumers(backup.routes)
   const skillsRemoved = removeSquirrelevantSkills().removed
   const registryEntryRemoved = removeToolEntry(TOOL_NAME)
+  const ideSlots = removeUnusedSquirrelevantIdeSlots()
   rmSync(backupPath, { force: true })
   const { configRemoved, storeRemoved } = purgeGatewayData(options)
   if (options.purge === true) {
@@ -90,6 +96,8 @@ export function runUninstall(options: UninstallOptions): UninstallOutcome {
       registryPath: registryPath(),
       registryEntryRemoved,
       skillsRemoved,
+      slotsRemoved: ideSlots.slotsRemoved,
+      slotsPreservedFor: ideSlots.slotsPreservedFor,
     },
   }
 }

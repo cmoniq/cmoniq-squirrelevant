@@ -65,6 +65,18 @@ export function controlCall(input: ControlInput): ControlledCall {
       bytesIn: body.length,
       onCut: (recovered) => {
         cuts = recovered.length
+        if (session) {
+          epochs.recordAppliedCuts(
+            session,
+            recovered
+              .filter((cut) => cut.ids.length > 0)
+              .map((cut) => ({
+                id: cut.ids[0]!,
+                kind: cut.kind,
+                summary: cut.summary ?? `${cut.kind} (${cut.ids[0]!})`,
+              })),
+          )
+        }
       },
       onDecision: (decision) => {
         cutsDeferred = decision.held.length

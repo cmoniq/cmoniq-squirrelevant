@@ -21,6 +21,7 @@ import {
   type UpstreamBackup,
 } from "./upstream-backup.js"
 import { TOOL_NAME, readToolEntry, upsertToolEntry } from "./tools-registry.js"
+import { installSquirrelevantIdeSlots, squirrelevantIdeHookEntry } from "./ide-hooks.js"
 import { deliverSquirrelevantSkills, squirrelevantDeckFolder, squirrelevantPushFunction } from "./skills.js"
 import {
   ANTHROPIC_UPSTREAM,
@@ -103,6 +104,10 @@ export interface InitResult {
   readonly registryPath: string
   /** Skill and rizzplay files written during installation. */
   readonly skillsWritten: readonly string[]
+  /** Shared ide-adapter plugin-slot files written during installation. */
+  readonly ideSlotsWritten: readonly string[]
+  /** Non-fatal IDE plugin registration command failures, if any. */
+  readonly ideSlotFailures: readonly string[]
 }
 
 /** The outcome of the installation: what it did, or why it did nothing. */
@@ -141,8 +146,9 @@ export function runInit(options: InitOptions): InitOutcome {
   const configWritten = writeGatewayConfig(options, port, chain.upstreams)
   const backupWritten = writeBackupOfUpstream(backupPath, backup, routes, chain, port)
   patchConsumers(chain.patched)
-  const registryPath = registerGateway(options.configPath)
   const skillsWritten = deliverSquirrelevantSkills({ configPath: options.configPath, ide: options.ide })
+  const registryPath = registerGateway(options.configPath)
+  const ideSlots = installSquirrelevantIdeSlots({ ide: options.ide })
   return {
     ok: true,
     result: {
@@ -156,6 +162,8 @@ export function runInit(options: InitOptions): InitOutcome {
       skipped: chain.skipped,
       registryPath,
       skillsWritten,
+      ideSlotsWritten: ideSlots.written,
+      ideSlotFailures: ideSlots.failures,
     },
   }
 }
@@ -291,12 +299,7 @@ function resolveUpstreamOfRoute(
   return resolveUpstreamOf([route.baseUrl], route.upstream, port, backedUp, env, "")
 }
 
-/**
- * Writes the configuration of the gateway.
- *
- * An existing configuration of the gateway is kept unless `--force` is given: a configuration
- * that the developer tuned is theirs, and the installation does not replace it.
- */
+/** Writes the configuration of the gateway unless one already exists without `--force`. */
 function writeGatewayConfig(
   options: InitOptions,
   port: number,
@@ -326,12 +329,7 @@ function writeGatewayConfig(
   return true
 }
 
-/**
- * Writes the backup of the upstream.
- *
- * The backup is written once and never written again: it is the memory of the state before the
- * installation, and a memory that is written twice is a memory that is wrong.
- */
+/** Writes the backup of the upstream once so removal can restore the pre-install state. */
 function writeBackupOfUpstream(
   backupPath: string,
   backup: UpstreamBackup | undefined,
@@ -359,12 +357,7 @@ function writeBackupOfUpstream(
   return true
 }
 
-/**
- * Puts the address of the gateway in the settings of the consumers.
- *
- * The settings of one consumer are written in one step: a reader of the file sees the file as
- * it was or the file as it is.
- */
+/** Patches all consumer settings files atomically. */
 function patchConsumers(patched: readonly PatchedRoute[]): void {
   const files = new Map<string, PatchedRoute[]>()
   for (const entry of patched) {
@@ -381,15 +374,22 @@ function patchConsumers(patched: readonly PatchedRoute[]): void {
   }
 }
 
-/** Registers the gateway in the registry of the tools of the machine. */
+/** Registers the gateway, rizzplay push function, and IDE hook in `cmoniq-tools.json`. */
 function registerGateway(configPath: string): string {
   const existing = readToolEntry(TOOL_NAME)
   const deckDir = squirrelevantDeckFolder()
+  const existingHooks = Array.isArray(existing?.ideHooks) ? existing.ideHooks : []
+  const hook = squirrelevantIdeHookEntry()
+  const mergedHooks = [
+    ...existingHooks.filter((entry) => entry.id !== hook.id && entry.create !== hook.create),
+    hook,
+  ]
   return upsertToolEntry(TOOL_NAME, {
     ...existing,
     package: PACKAGE,
     enabled: existing?.enabled ?? true,
     configFiles: [configPath],
+    ideHooks: mergedHooks,
     ...(deckDir === undefined ? {} : { rizzdeck: deckDir, pushFunction: squirrelevantPushFunction(deckDir) }),
   })
 }
