@@ -47,6 +47,15 @@ type CallWithDispatcher = (
  */
 const ABORT_GRACE_MS = 1000
 
+/**
+ * How often the gateway shows that a silent connection to the next hop is still in use.
+ *
+ * A model can stay silent for minutes while it thinks. Some networks, a router with a VPN for
+ * example, cut a connection after 60 silent seconds, and undici alone sends its first sign of
+ * life only then. HTTP/2 has such a sign; a connection of HTTP/1.1 stays without one.
+ */
+const SIGN_OF_LIFE_MS = 20_000
+
 export interface NextHopCall {
   /** The address of the next hop, without the path of the protocol. */
   baseUrl: string
@@ -106,14 +115,16 @@ export async function callNextHop(call: NextHopCall): Promise<NextHopResult> {
  *
  * The global fetch of node gives up on the answer of a hop after 300 seconds, whatever the
  * configuration of the gateway says; a call that may take longer needs a dispatcher whose
- * timeouts follow the configuration.
+ * timeouts follow the configuration. The tests add `options` of their own.
  */
-function dispatcherFor(timeoutSeconds: number): Agent {
+export function dispatcherFor(timeoutSeconds: number, options: Agent.Options = {}): Agent {
   const timeoutMs = timeoutSeconds * 1000
   return new Agent({
     connectTimeout: timeoutMs,
     headersTimeout: timeoutMs,
     bodyTimeout: timeoutMs,
+    h2Options: { pingInterval: SIGN_OF_LIFE_MS },
+    ...options,
   })
 }
 
