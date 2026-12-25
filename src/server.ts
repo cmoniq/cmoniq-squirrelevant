@@ -170,7 +170,7 @@ export class SquirrelevantServer {
           knobs,
           epochs: this.epochs,
         })
-      : { body: body.value, cuts: 0, cutsDeferred: 0, epochFlushed: false }
+      : { body: body.value, cuts: 0, cutsDeferred: 0, epochFlushed: false, pressure: undefined }
     const hop = route.nextHop
     call.set({
       next_hop: hop,
@@ -199,7 +199,7 @@ export class SquirrelevantServer {
     }
     const usage = await writeAnswer(response, outcome.response, outcome.release, path)
     const promptTokens = (usage.tokens_in ?? 0) + (usage.cache_read_tokens ?? 0) + (usage.cache_write_tokens ?? 0)
-    if (session && promptTokens > 0) this.epochs.recordUsage(session, promptTokens)
+    if (session && promptTokens > 0) this.epochs.recordUsage(session, promptTokens, controlled.pressure)
     call.set({ ...usage, status: outcome.response.status })
     call.end("answered", { message: "the next hop answered the call" })
   }

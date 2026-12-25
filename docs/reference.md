@@ -183,13 +183,32 @@ Unknown tools are left untouched. Replaced results leave a short note naming the
 
 Genuine `<tool>.terraform` context sections and landmarks are always omitted from forwarded model calls (without creating a recall note or recall-store entry) while staying in the host session transcript for later calls. When a `rizzstructions.terraform` names an origin, every earlier `rizzstructions.*` section of that origin is treated as no longer relevant (cut immediately under `"immediate"`, or held and flushed with the session epoch under `"cache-aware"`), while sections after the terraform or of other origins stay untouched.
 
+### High-Pressure Deep Clean & Compaction Advisory (`SRQ-SRT-021`)
+
+Optional per-route `cache.routes.<route>.pressure` (or global `cache.pressure`) adds a three-stage pressure ladder driven by `UsageTap`'s observed upstream prompt tokens (`tokens_in + cache_read_tokens + cache_write_tokens`):
+
+1. **Warm Hold** (`lastPromptTokens < deepCleanAboveTokens`): normal `cache-aware` holding rules.
+2. **Deep Lossless Clean** (`lastPromptTokens >= deepCleanAboveTokens`): enables `deepStandalone` (stricter tool-output thresholds with `minAgeTurns >= 1`, superseded reads, and aged bulky assistant messages replaced with single-line previews under `msg:<12hex>` recall IDs) and flushes held + deep cuts in one atomic `deep_clean` boundary. Once active in an epoch, deep-clean candidates stay evaluated so committed cuts remain byte-identical even after token counts drop.
+3. **Compaction Advisory** (estimated or observed tokens still `>= compactionAdviseAboveTokens` after deep clean): marks `compaction.recommended = true` on `GET /sessions/<id>` in that same boundary. When `autoCompact: true`, `createSquirrelevantTool()` emits `ide-adapter`'s `trigger-compaction` action (invoking OpenCode's `ctx.session.compact` at `session.end` idle / `prompt`) and falls back automatically to a once-per-epoch `say` nudge on Claude Code, Codex, and Antigravity via `POST /sessions/<id>/ack-advisory`.
+
+| Setting | Description | Default |
+| :--- | :--- | :--- |
+| `pressure.deepCleanAboveTokens` | Observed upstream prompt tokens activating Stage 2 deep lossless clean (required when `pressure` is set) | — |
+| `pressure.compactionAdviseAboveTokens` | Prompt-token ceiling activating Stage 3 compaction advisory (`>= deepCleanAboveTokens`) | — |
+| `pressure.estimatedBytesPerToken` | Divisor estimating post-deep-clean token headroom on the flush boundary | `4` |
+| `pressure.autoCompact` | Request programmatic IDE compaction (`trigger-compaction`, recommended for OpenCode with cheaper models) before falling back to nudge | `false` |
+| `pressure.deepStandalone.bulkyToolOutputs` | Stricter tool-output cut thresholds during deep clean (`minAgeTurns >= 1`) | `enabled: true, minBytes: 512, minAgeTurns: 1` |
+| `pressure.deepStandalone.agedAssistantMessages` | Aged bulky assistant prose preview cuts during deep clean (`minAgeTurns >= 1`) | `enabled: true, minBytes: 4096, minAgeTurns: 6, previewChars: 240` |
+| `pressure.models` | Per-model threshold overrides matched by exact model id or longest prefix | `{}` |
+
 ### Compaction & Loopback Session API (`SRQ-SRT-019`, `SRQ-SRT-020`)
 
 | Setting / Route | Description | Default |
 | :--- | :--- | :--- |
 | `compaction.maxPreservedRecallIds` | Maximum active non-expired recall pointers returned by `GET /sessions/<id>` and preserved on IDE compaction (`0` disables) | `10` |
-| `GET /sessions/<id>` | Resolves `<id>` by exact session key, OpenCode session header, or Claude Code caller session id and returns `session`, `lastPromptTokens`, `heldCuts`, `heldBytes`, and TTL-verified `activeRecallIds` | Loopback only |
-| `POST /sessions/<id>/reset` | Clears in-memory epoch and recall state for `<id>` (invoked by `createSquirrelevantTool()` on `compaction.after`) | Loopback only |
+| `GET /sessions/<id>` | Resolves `<id>` by exact session key, OpenCode session header, or Claude Code caller session id and returns `session`, `lastPromptTokens`, `heldCuts`, `heldBytes`, `deepCleanApplied`, `compaction` advisory state, and TTL-verified `activeRecallIds` | Loopback only |
+| `POST /sessions/<id>/reset` | Clears in-memory epoch, recall, and advisory state for `<id>` (invoked by `createSquirrelevantTool()` on `compaction.after`) | Loopback only |
+| `POST /sessions/<id>/ack-advisory` | Marks the current epoch's compaction advisory acknowledged so IDE hooks trigger or nudge at most once per epoch | Loopback only |
 
 `squirrelevant init` and `update` register `createSquirrelevantTool` under `tools.squirrelevant.ideHooks` in `~/.config/cmoniq/cmoniq-tools.json` and install the shared `@cmoniq/cmoniq-ide-adapter` plugin slot for detected IDEs; `squirrelevant uninstall` removes the shared slot only when no other registered tool declares `ideHooks`.
 
@@ -254,7 +273,7 @@ npm test
 <summary><strong>Exported symbols from <code>@cmoniq/cmoniq-squirrelevant</code></strong> (click to expand)</summary>
 
 - **Context & marks:** `applyContextControl`, `MARK_PREFIX`, `isTerraformKind`, `parseContextMark`, `resolveContextMarks`, `terraformLines`, `AREA_RULES`, `RIZZSTRUCTIONS_TERRAFORM_KIND`, `SECTION_RULES`, `areaRuleOf`, `sectionRuleOf`, `holdsCondition`, `cutContext`, `areaNote`, `sectionNote`
-- **Cache epochs & config:** `DEFAULT_CACHE_KNOBS`, `readCacheConfig`, `resolveCacheKnobs`, `CacheEpochs`, `controlCall`
+- **Cache epochs & config:** `DEFAULT_CACHE_KNOBS`, `readCacheConfig`, `resolveCacheKnobs`, `DEFAULT_DEEP_STANDALONE_CONFIG`, `readPressureConfig`, `resolvePressureThresholds`, `mergeDeepStandalone`, `agedAssistantCuts`, `assistantRecallId`, `CacheEpochs`, `controlCall`
 - **Standalone rules:** `DEFAULT_STANDALONE_CONFIG`, `readStandaloneConfig`, `standaloneCuts`
 - **Gateway, recall & telemetry:** `SquirrelevantServer`, `RecallStore`, `ConfigHolder`, `loadConfig`, `parseConfig`, `callNextHop`, `dispatcherFor`, `NextHopPool`, `resolveSessionKey`, `callerSessionScopeOf`, `createUsageTap`, `extractUsageFromPayload`, `isSquirrelevantRuntimeEnabled`, `clearRuntimeToggleCache`, `SESSIONS_PATH`, `handleSessionsRequest`, `selectActiveRecalls`, `DEFAULT_COMPACTION_CONFIG`, `readCompactionConfig`, `createSquirrelevantTool`, `buildCompactionRecallDirective`, `VERSION`
 

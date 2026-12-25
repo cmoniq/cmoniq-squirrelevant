@@ -9,9 +9,11 @@
 
 import type { CacheKnobs } from "./cache-config.js"
 import type { SquirrelevantConfig } from "./config.js"
+import { isRecord } from "./config-values.js"
 import { applyContextControl } from "./context.js"
 import type { CacheEpochs } from "./epoch.js"
 import { reportNote, reportWarning } from "./logging/output.js"
+import { mergeDeepStandalone, resolvePressureThresholds, type PressureThresholds } from "./pressure-config.js"
 import { RecallStore } from "./recall-store.js"
 
 /** What the control of the context made of a call. */
@@ -24,6 +26,8 @@ export interface ControlledCall {
   readonly cutsDeferred: number
   /** Whether the epoch of the session flushed its holds in this call (SRQ-SRT-011). */
   readonly epochFlushed: boolean
+  /** Resolved pressure thresholds for this route and model, when configured (SRQ-SRT-021). */
+  readonly pressure?: PressureThresholds
 }
 
 /** What the control needs to know about the call it controls. */
@@ -51,6 +55,12 @@ export function controlCall(input: ControlInput): ControlledCall {
   const { body, parsedBody, config, path, session, knobs, epochs } = input
   try {
     const context = parsedBody !== undefined ? parsedBody : (JSON.parse(body.toString("utf8")) as unknown)
+    const model = isRecord(context) && typeof context["model"] === "string" ? context["model"] : undefined
+    const pressure = resolvePressureThresholds(knobs.pressure, model)
+    const deepActive = epochs.isDeepCleanActive(session, pressure)
+    const standalone =
+      deepActive && pressure ? mergeDeepStandalone(config.standalone, pressure.deepStandalone) : config.standalone
+    const agedAssistant = deepActive && pressure ? pressure.deepStandalone.agedAssistantMessages : undefined
     const store = new RecallStore(config.storePath, config.retentionSeconds)
     let cuts = 0
     let cutsDeferred = 0
@@ -60,9 +70,14 @@ export function controlCall(input: ControlInput): ControlledCall {
       store,
       epoch: epochs,
       knobs,
-      standalone: config.standalone,
+      standalone,
+      ...(agedAssistant ? { agedAssistant } : {}),
+      ...(pressure ? { pressure } : {}),
       sessionKey: session,
       bytesIn: body.length,
+      onNoUnits: () => {
+        if (session && pressure) epochs.recordNoCutPressureCheck(session, pressure)
+      },
       onCut: (recovered) => {
         cuts = recovered.length
         if (session) {
@@ -104,6 +119,7 @@ export function controlCall(input: ControlInput): ControlledCall {
       cuts,
       cutsDeferred,
       epochFlushed,
+      ...(pressure ? { pressure } : {}),
     }
   } catch (reason) {
     const cause = reason instanceof Error ? reason : new Error(String(reason))

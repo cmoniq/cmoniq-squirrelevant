@@ -36,6 +36,26 @@ export type { CutInput, CutNote, CutResult, CutUnit, RecoveredCut } from "./cut.
 export { DEFAULT_CACHE_KNOBS, readCacheConfig, resolveCacheKnobs } from "./cache-config.js"
 export type { CacheConfig, CacheConfigResult, CacheKnobs, CachePolicy } from "./cache-config.js"
 export {
+  DEFAULT_AGED_ASSISTANT_MIN_AGE_TURNS,
+  DEFAULT_AGED_ASSISTANT_MIN_BYTES,
+  DEFAULT_AGED_ASSISTANT_PREVIEW_CHARS,
+  DEFAULT_DEEP_BULKY_MIN_AGE_TURNS,
+  DEFAULT_DEEP_BULKY_MIN_BYTES,
+  DEFAULT_DEEP_STANDALONE_CONFIG,
+  DEFAULT_ESTIMATED_BYTES_PER_TOKEN,
+  mergeDeepStandalone,
+  readPressureConfig,
+  resolvePressureThresholds,
+} from "./pressure-config.js"
+export type {
+  AgedAssistantMessagesConfig,
+  DeepStandaloneConfig,
+  PressureConfig,
+  PressureThresholds,
+} from "./pressure-config.js"
+export { ASSISTANT_RECALL_PREFIX, agedAssistantCuts, assistantRecallId } from "./assistant-cuts.js"
+export type { AgedAssistantInput, AssistantTextSpan } from "./assistant-cuts.js"
+export {
   DEFAULT_COMPACTION_CONFIG,
   DEFAULT_MAX_PRESERVED_RECALL_IDS,
   readCompactionConfig,
@@ -53,6 +73,7 @@ export type { StandaloneInput, ToolResultSpan } from "./standalone.js"
 export { CacheEpochs, DEFAULT_MAX_TRACKED_SESSIONS, DEFAULT_SESSION_IDLE_MS } from "./epoch.js"
 export type {
   CacheEpochsOptions,
+  CompactionAdvisory,
   EpochCandidate,
   EpochDecider,
   EpochDecision,
@@ -111,6 +132,7 @@ export {
 export {
   DEFAULT_HOOK_TIMEOUT_MS,
   SQUIRRELEVANT_TOOL_ORDER,
+  buildCompactionAdvisoryMessage,
   buildCompactionRecallDirective,
   createSquirrelevantTool,
   resolveGatewayUrl,

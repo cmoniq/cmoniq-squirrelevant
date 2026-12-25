@@ -62,7 +62,18 @@ export function createSquirrelevantTool(options: SquirrelevantToolOptions = {}):
   }
 }
 
-/** Dispatches compaction lifecycle events to the loopback gateway. */
+/** Formats the once-per-epoch compaction advisory message shown or passed to trigger-compaction. */
+export function buildCompactionAdvisoryMessage(status: SessionStatusPayload): string {
+  const observed = status.compaction.observedPromptTokens ?? status.lastPromptTokens
+  const ceiling = status.compaction.ceilingTokens
+  const counts =
+    observed !== null && ceiling !== null
+      ? `context is still at ${observed.toLocaleString("en-US")} tokens (ceiling ${ceiling.toLocaleString("en-US")})`
+      : "context remains above the configured compaction ceiling"
+  return `squirrelevant finished deep lossless pruning and ${counts}. Compact the session (/compact) when ready.`
+}
+
+/** Dispatches compaction lifecycle and advisory events to the loopback gateway. */
 async function handleSquirrelevantEvent(
   event: Event,
   options: SquirrelevantToolOptions,
@@ -73,14 +84,39 @@ async function handleSquirrelevantEvent(
     return [{ kind: "inform-compaction", text: buildCompactionRecallDirective(status.activeRecallIds) }]
   }
   if (event.kind === "compaction.after") {
-    await postSessionReset(event.sessionId, options)
+    await postSessionAction(event.sessionId, "reset", options)
     return []
+  }
+  if (event.kind === "prompt" || (event.kind === "session.end" && event.reason === "idle")) {
+    return await handleAdvisoryEvent(event, options)
   }
   return []
 }
 
-/** Accepts uncarried `inform-compaction` reports on IDEs without compaction hooks without faking `say`. */
-function handleUncarriedAction(_report: ActionReport): readonly Action[] {
+/** Evaluates compaction advisory state and emits `trigger-compaction` (OpenCode) or `say` nudge once per epoch. */
+async function handleAdvisoryEvent(
+  event: Event,
+  options: SquirrelevantToolOptions,
+): Promise<readonly Action[]> {
+  const status = await fetchSessionStatus(event.sessionId, options)
+  if (!status?.compaction?.recommended || status.compaction.advised) return []
+  const message = buildCompactionAdvisoryMessage(status)
+  if (status.compaction.autoCompact) {
+    await postSessionAction(event.sessionId, "ack-advisory", options)
+    return [{ kind: "trigger-compaction", reason: message }]
+  }
+  if (event.kind === "prompt") {
+    await postSessionAction(event.sessionId, "ack-advisory", options)
+    return [{ kind: "say", text: message }]
+  }
+  return []
+}
+
+/** Falls back to a `say` nudge when an IDE cannot carry `trigger-compaction`, ignoring uncarried `inform-compaction`. */
+function handleUncarriedAction(report: ActionReport): readonly Action[] {
+  if (report.action.kind === "trigger-compaction") {
+    return [{ kind: "say", text: report.action.reason }]
+  }
   return []
 }
 
@@ -120,15 +156,16 @@ async function fetchSessionStatus(
   }
 }
 
-/** Posts `POST /sessions/<id>/reset` to the loopback gateway, ignoring network failures. */
-async function postSessionReset(
+/** Posts a fire-and-forget session action (`reset` or `ack-advisory`) to the loopback gateway. */
+async function postSessionAction(
   sessionId: string,
+  action: "reset" | "ack-advisory",
   options: SquirrelevantToolOptions,
 ): Promise<void> {
   if (!sessionId) return
   const fetchFn = options.fetchImpl ?? fetch
   const timeoutMs = options.timeoutMs ?? DEFAULT_HOOK_TIMEOUT_MS
-  const url = `${resolveGatewayUrl(options)}${SESSIONS_PATH}/${encodeURIComponent(sessionId)}/reset`
+  const url = `${resolveGatewayUrl(options)}${SESSIONS_PATH}/${encodeURIComponent(sessionId)}/${action}`
   try {
     await fetchFn(url, {
       method: "POST",

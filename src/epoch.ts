@@ -6,11 +6,15 @@
  */
 
 import type { CacheKnobs } from "./cache-config.js"
+import type { PressureThresholds } from "./pressure-config.js"
 import {
+  advisoryOf,
   compactedSince,
   flushReasonOf,
   heldBytesOf,
   isSubsumedIn,
+  updatePressureAdvisory,
+  type CompactionAdvisory,
   type EpochCandidate,
   type FlushReason,
   type HeldCut,
@@ -18,7 +22,13 @@ import {
   type SessionRecallRecord,
 } from "./epoch-policy.js"
 
-export type { EpochCandidate, FlushReason, SessionEpochSnapshot, SessionRecallRecord } from "./epoch-policy.js"
+export type {
+  CompactionAdvisory,
+  EpochCandidate,
+  FlushReason,
+  SessionEpochSnapshot,
+  SessionRecallRecord,
+} from "./epoch-policy.js"
 
 /** Maximum sessions tracked in memory so a long-running gateway stays bounded. */
 export const DEFAULT_MAX_TRACKED_SESSIONS = 256
@@ -46,6 +56,8 @@ export interface EpochInput {
   readonly bytesIn: number
   /** The time of the call, in milliseconds since the epoch. */
   readonly now: number
+  /** Optional resolved pressure thresholds for this route and model (SRQ-SRT-021). */
+  readonly pressure?: PressureThresholds
 }
 
 /** What the epoch decided about the cuts of a call. */
@@ -82,6 +94,11 @@ interface SessionState {
   lastBytesIn?: number
   lastPromptTokens?: number
   holdCalls: number
+  deepCleanApplied: boolean
+  compactionRecommended: boolean
+  compactionAdvised: boolean
+  compactionAutoCompact: boolean
+  compactionCeilingTokens?: number
 }
 
 /**
@@ -127,10 +144,7 @@ export class CacheEpochs implements EpochDecider {
     const state = this.stateOf(input.sessionKey, input.now)
     const compacted = compactedSince(state, input.bytesIn, input.knobs.compactionDropRatio)
     if (compacted) {
-      state.committed.clear()
-      state.held.clear()
-      state.recalls.clear()
-      state.holdCalls = 0
+      resetSessionFields(state)
     }
     const candidateByKey = new Map(input.candidates.map((candidate) => [candidate.key, candidate]))
     for (const key of state.held.keys()) {
@@ -148,11 +162,22 @@ export class CacheEpochs implements EpochDecider {
         noteText: candidate.noteText,
       })
     }
-    const flushReason = flushReasonOf(state, input.now, input.knobs)
+    const lastTokens = state.lastPromptTokens ?? null
+    const pressure = input.pressure
+    const pressureActive =
+      pressure !== undefined && lastTokens !== null && lastTokens >= pressure.deepCleanAboveTokens
+    const preFlushHeldBytes = heldBytesOf(state)
+    let flushReason = flushReasonOf(state, input.now, input.knobs)
+    if (!flushReason && pressureActive && preFlushHeldBytes >= input.knobs.minFlushBytes) {
+      flushReason = "deep_clean"
+    }
     if (flushReason) {
       for (const [key, cut] of state.held.entries()) state.committed.set(key, cut.noteText)
       state.held.clear()
       state.holdCalls = 0
+    }
+    if (pressure && lastTokens !== null) {
+      updatePressureAdvisory(state, pressure, lastTokens, flushReason, preFlushHeldBytes, input.knobs.minFlushBytes)
     }
     for (const candidate of input.candidates) {
       if (state.committed.has(candidate.key) && isSubsumedIn(candidate, state.committed)) {
@@ -193,10 +218,62 @@ export class CacheEpochs implements EpochDecider {
     state.observedBytesIn = bytesIn
   }
 
-  /** Records total upstream prompt tokens observed on the latest response for a session. */
-  recordUsage(sessionKey: string, promptTokens: number, now = Date.now()): void {
+  /** Records total upstream prompt tokens observed on the latest response and updates pressure state. */
+  recordUsage(
+    sessionKey: string,
+    promptTokens: number,
+    pressure?: PressureThresholds,
+    now = Date.now(),
+  ): void {
     const state = this.stateOf(sessionKey, now)
     state.lastPromptTokens = promptTokens
+    if (!pressure) return
+    if (promptTokens < pressure.compactionAdviseAboveTokens) {
+      state.compactionRecommended = false
+      return
+    }
+    if (state.deepCleanApplied && state.held.size === 0) {
+      state.compactionRecommended = true
+      state.compactionCeilingTokens = pressure.compactionAdviseAboveTokens
+      state.compactionAutoCompact = pressure.autoCompact
+    }
+  }
+
+  /** Tells whether a session should evaluate deep-clean rules (above threshold or already deep-cleaned in this epoch). */
+  isDeepCleanActive(sessionKey: string | null, pressure: PressureThresholds | undefined): boolean {
+    if (!sessionKey || !pressure) return false
+    const state = this.sessions.get(sessionKey)
+    if (!state) return false
+    if (state.deepCleanApplied) return true
+    return state.lastPromptTokens !== undefined && state.lastPromptTokens >= pressure.deepCleanAboveTokens
+  }
+
+  /** Evaluates Stage 3 compaction advisory when a call had zero eligible cuts under active pressure. */
+  recordNoCutPressureCheck(
+    sessionKey: string,
+    pressure: PressureThresholds | undefined,
+    now = Date.now(),
+  ): void {
+    if (!pressure) return
+    const state = this.stateOf(sessionKey, now)
+    const tokens = state.lastPromptTokens
+    if (tokens === undefined || tokens < pressure.deepCleanAboveTokens) return
+    state.deepCleanApplied = true
+    if (tokens >= pressure.compactionAdviseAboveTokens) {
+      state.compactionRecommended = true
+      state.compactionCeilingTokens = pressure.compactionAdviseAboveTokens
+      state.compactionAutoCompact = pressure.autoCompact
+    }
+  }
+
+  /** Marks the current epoch's compaction advisory as acknowledged so hooks act at most once per epoch. */
+  ackAdvisory(id: string): string | null {
+    const resolved = this.resolveSessionId(id)
+    if (!resolved) return null
+    const state = this.sessions.get(resolved)
+    if (!state) return null
+    state.compactionAdvised = true
+    return resolved
   }
 
   /** Records recall pointers for cuts applied in this session, preserving oldest-to-newest order. */
@@ -239,20 +316,19 @@ export class CacheEpochs implements EpochDecider {
       lastPromptTokens: state.lastPromptTokens ?? null,
       heldCuts: state.held.size,
       heldBytes: heldBytesOf(state),
+      deepCleanApplied: state.deepCleanApplied,
+      compaction: advisoryOf(state),
       recalls: [...state.recalls.values()],
     }
   }
 
-  /** Clears in-memory epoch and recall state for a session on explicit compaction reset. */
+  /** Clears in-memory epoch, recall, and advisory state for a session on explicit compaction reset. */
   resetSession(id: string): string | null {
     const resolved = this.resolveSessionId(id)
     if (!resolved) return null
     const state = this.sessions.get(resolved)
     if (!state) return null
-    state.committed.clear()
-    state.held.clear()
-    state.recalls.clear()
-    state.holdCalls = 0
+    resetSessionFields(state)
     state.lastBytesIn = undefined
     state.lastPromptTokens = undefined
     return resolved
@@ -267,7 +343,16 @@ export class CacheEpochs implements EpochDecider {
       return known
     }
     this.evictInactive(now)
-    const state: SessionState = { committed: new Map(), held: new Map(), recalls: new Map(), holdCalls: 0 }
+    const state: SessionState = {
+      committed: new Map(),
+      held: new Map(),
+      recalls: new Map(),
+      holdCalls: 0,
+      deepCleanApplied: false,
+      compactionRecommended: false,
+      compactionAdvised: false,
+      compactionAutoCompact: false,
+    }
     this.sessions.set(sessionKey, state)
     if (this.maxSessions > 0) {
       while (this.sessions.size > this.maxSessions) {
@@ -288,4 +373,16 @@ export class CacheEpochs implements EpochDecider {
       }
     }
   }
+}
+
+/** Clears epoch-scoped cuts, recalls, and compaction advisory flags on compaction or reset. */
+function resetSessionFields(state: SessionState): void {
+  state.committed.clear()
+  state.held.clear()
+  state.recalls.clear()
+  state.holdCalls = 0
+  state.deepCleanApplied = false
+  state.compactionRecommended = false
+  state.compactionAdvised = false
+  state.compactionCeilingTokens = undefined
 }

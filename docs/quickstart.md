@@ -116,7 +116,47 @@ squirrelevant recall <id> --json
 curl -s http://127.0.0.1:8792/recall/<id>
 ```
 
-### 3. Clean uninstall (restores prior IDE settings)
+### 3. Guided compaction for OpenCode with cheaper models
+
+When running **OpenCode** with smaller or cheaper models (such as MiniMax, Qwen, DeepSeek, or Haiku-class models), reasoning quality degrades much earlier as context grows than with flagship 1M-context models — and those models benefit from tighter, guided compaction timing instead of waiting passively for an 80% emergency cutoff.
+
+Add an explicit `pressure` block under `cache.routes` to combine **one lossless deep clean** (stricter tool-output pruning + aged bulky assistant messages replaced with short previews behind `msg:<hash>` recall notes) with **automatic programmatic compaction** in OpenCode (`autoCompact: true` via `@cmoniq/cmoniq-ide-adapter`'s `trigger-compaction` action) only when deep pruning cannot bring tokens back below the ceiling:
+
+```json
+{
+  "cache": {
+    "cachePolicy": "cache-aware",
+    "routes": {
+      "/v1/chat/completions": {
+        "pressure": {
+          "deepCleanAboveTokens": 120000,
+          "compactionAdviseAboveTokens": 145000,
+          "autoCompact": true,
+          "deepStandalone": {
+            "duplicateFileReads": { "enabled": true },
+            "bulkyToolOutputs": { "enabled": true, "minBytes": 512, "minAgeTurns": 1 },
+            "agedAssistantMessages": { "enabled": true, "minBytes": 4096, "minAgeTurns": 6, "previewChars": 240 }
+          }
+        }
+      },
+      "/anthropic/v1/messages": {
+        "pressure": {
+          "deepCleanAboveTokens": 700000,
+          "compactionAdviseAboveTokens": 780000,
+          "autoCompact": false,
+          "models": {
+            "claude-haiku": { "deepCleanAboveTokens": 140000, "compactionAdviseAboveTokens": 160000 }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+On **OpenCode** (`autoCompact: true`), `squirrelevant`'s IDE hook calls OpenCode's native `ctx.session.compact` cleanly at the idle/turn boundary once lossless pruning is exhausted. On **Claude Code, Codex, and Antigravity**, hooks cannot trigger compaction programmatically, so `squirrelevant` falls back automatically to a single once-per-epoch `/compact` nudge.
+
+### 4. Clean uninstall (restores prior IDE settings)
 
 ```bash
 # Restore prior IDE upstreams from backup, remove installed skills, and unregister the tool (keeps config)

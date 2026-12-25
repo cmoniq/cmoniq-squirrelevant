@@ -7,7 +7,7 @@
 
 import type { IncomingMessage, ServerResponse } from "node:http"
 import type { SquirrelevantConfig } from "./config.js"
-import type { CacheEpochs, SessionRecallRecord } from "./epoch.js"
+import type { CacheEpochs, CompactionAdvisory, SessionRecallRecord } from "./epoch.js"
 import { reportNote, reportRefusal } from "./logging/output.js"
 import { RecallStore } from "./recall-store.js"
 
@@ -34,6 +34,10 @@ export interface SessionStatusPayload {
   readonly heldCuts: number
   /** Estimated bytes saved by currently held cuts. */
   readonly heldBytes: number
+  /** Whether a high-pressure deep clean has run in the current epoch (SRQ-SRT-021). */
+  readonly deepCleanApplied: boolean
+  /** Compaction advisory state for this session (SRQ-SRT-021). */
+  readonly compaction: CompactionAdvisory
   /** Newest non-expired recall pointers for this session, capped by `compaction.maxPreservedRecallIds`. */
   readonly activeRecallIds: readonly ActiveRecallPointer[]
 }
@@ -67,6 +71,10 @@ export function handleSessionsRequest(
   }
   if (segments.length === 2 && segments[1] === "reset") {
     handleSessionReset(decodeSegment(segments[0]!), request, response, deps)
+    return
+  }
+  if (segments.length === 2 && segments[1] === "ack-advisory") {
+    handleAckAdvisory(decodeSegment(segments[0]!), request, response, deps)
     return
   }
   refuseSessionRequest(response, 404, "not_found", `REFUSED: unknown session route ${path}.`)
@@ -104,9 +112,35 @@ function handleSessionStatus(
     lastPromptTokens: snapshot.lastPromptTokens,
     heldCuts: snapshot.heldCuts,
     heldBytes: snapshot.heldBytes,
+    deepCleanApplied: snapshot.deepCleanApplied,
+    compaction: snapshot.compaction,
     activeRecallIds,
   }
   writeJson(response, 200, payload)
+}
+
+/** Answers `POST /sessions/<id>/ack-advisory` so hooks trigger or nudge compaction once per epoch. */
+function handleAckAdvisory(
+  id: string,
+  request: IncomingMessage,
+  response: ServerResponse,
+  deps: SessionApiDependencies,
+): void {
+  if (request.method !== "POST") {
+    refuseSessionRequest(
+      response,
+      405,
+      "method_not_allowed",
+      `REFUSED: ${request.method ?? ""} is not allowed on ${SESSIONS_PATH}/${id}/ack-advisory; use POST.`,
+    )
+    return
+  }
+  const resolved = deps.epochs.ackAdvisory(id)
+  if (!resolved) {
+    refuseSessionRequest(response, 404, "not_found", `REFUSED: no active session matched "${id}".`)
+    return
+  }
+  writeJson(response, 200, { ok: true, session: resolved })
 }
 
 /** Answers `POST /sessions/<id>/reset` by clearing the resolved session's in-memory state. */

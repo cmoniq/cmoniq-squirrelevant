@@ -5,9 +5,10 @@
  */
 
 import type { CacheKnobs } from "./cache-config.js"
+import type { PressureThresholds } from "./pressure-config.js"
 
 /** Why the holds of a session were flushed. */
-export type FlushReason = "idle" | "break_even" | "max_deferred_bytes" | "max_hold_calls"
+export type FlushReason = "idle" | "break_even" | "max_deferred_bytes" | "max_hold_calls" | "deep_clean"
 
 /** One cut that the epoch may apply or hold. */
 export interface EpochCandidate {
@@ -33,12 +34,24 @@ export interface SessionRecallRecord {
   readonly summary: string
 }
 
-/** Read-only view of one tracked session exposed by `GET /sessions/<id>` (SRQ-SRT-019). */
+/** Compaction advisory state exposed on `GET /sessions/<id>` when pressure policy is configured. */
+export interface CompactionAdvisory {
+  readonly recommended: boolean
+  readonly advised: boolean
+  readonly autoCompact: boolean
+  readonly reason: "pruning_exhausted_above_ceiling" | null
+  readonly observedPromptTokens: number | null
+  readonly ceilingTokens: number | null
+}
+
+/** Read-only view of one tracked session exposed by `GET /sessions/<id>` (SRQ-SRT-019, SRQ-SRT-021). */
 export interface SessionEpochSnapshot {
   readonly session: string
   readonly lastPromptTokens: number | null
   readonly heldCuts: number
   readonly heldBytes: number
+  readonly deepCleanApplied: boolean
+  readonly compaction: CompactionAdvisory
   readonly recalls: readonly SessionRecallRecord[]
 }
 
@@ -111,4 +124,58 @@ export function suffixAfterEarliestOf(state: EpochPolicyState): number {
     if (cut.suffixBytesAfter > longest) longest = cut.suffixBytesAfter
   }
   return longest
+}
+
+/** Mutable pressure and advisory flags held on a session state object. */
+export interface PressureFlagState {
+  deepCleanApplied: boolean
+  compactionRecommended: boolean
+  compactionAdvised: boolean
+  compactionAutoCompact: boolean
+  compactionCeilingTokens?: number
+  lastPromptTokens?: number
+}
+
+/** Updates Stage 2/3 deep-clean and compaction advisory flags on a single boundary (SRQ-SRT-021). */
+export function updatePressureAdvisory(
+  state: PressureFlagState,
+  pressure: PressureThresholds,
+  lastTokens: number,
+  flushReason: FlushReason | null,
+  preFlushHeldBytes: number,
+  minFlushBytes: number,
+): void {
+  if (flushReason === "deep_clean") {
+    state.deepCleanApplied = true
+    const estimatedSavedTokens = Math.round(preFlushHeldBytes / pressure.estimatedBytesPerToken)
+    const estimatedPostClean = Math.max(0, lastTokens - estimatedSavedTokens)
+    if (estimatedPostClean >= pressure.compactionAdviseAboveTokens) {
+      state.compactionRecommended = true
+      state.compactionCeilingTokens = pressure.compactionAdviseAboveTokens
+      state.compactionAutoCompact = pressure.autoCompact
+    } else {
+      state.compactionRecommended = false
+    }
+    return
+  }
+  if (lastTokens >= pressure.deepCleanAboveTokens && preFlushHeldBytes < minFlushBytes) {
+    state.deepCleanApplied = true
+    if (lastTokens >= pressure.compactionAdviseAboveTokens) {
+      state.compactionRecommended = true
+      state.compactionCeilingTokens = pressure.compactionAdviseAboveTokens
+      state.compactionAutoCompact = pressure.autoCompact
+    }
+  }
+}
+
+/** Projects internal session advisory flags into the JSON shape returned by `GET /sessions/<id>`. */
+export function advisoryOf(state: PressureFlagState): CompactionAdvisory {
+  return {
+    recommended: state.compactionRecommended,
+    advised: state.compactionAdvised,
+    autoCompact: state.compactionAutoCompact,
+    reason: state.compactionRecommended ? "pruning_exhausted_above_ceiling" : null,
+    observedPromptTokens: state.lastPromptTokens ?? null,
+    ceilingTokens: state.compactionCeilingTokens ?? null,
+  }
 }

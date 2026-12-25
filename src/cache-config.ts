@@ -8,6 +8,7 @@
  */
 
 import { isRecord, readNumber, showValue } from "./config-values.js"
+import { readPressureConfig, type PressureConfig } from "./pressure-config.js"
 
 /** When a route cuts the context of a call. */
 export type CachePolicy = "immediate" | "cache-aware"
@@ -32,6 +33,8 @@ export interface CacheKnobs {
   readonly maxHoldCalls: number
   /** The share of the payload that has to drop before the held cuts of a session are dropped. */
   readonly compactionDropRatio: number
+  /** Optional opt-in high-pressure deep-clean and compaction-advisory thresholds (SRQ-SRT-021). */
+  readonly pressure?: PressureConfig
 }
 
 /**
@@ -132,6 +135,8 @@ function readKnobs(
   if (!maxHold.ok) return maxHold
   const drop = readNumber(raw, prefix, "compactionDropRatio", "a number greater than zero and at most one", (v) => v > 0 && v <= 1)
   if (!drop.ok) return drop
+  const pressure = readPressureConfig(raw["pressure"], `${prefix}.pressure`)
+  if (!pressure.ok) return pressure
   return {
     ok: true,
     value: {
@@ -144,6 +149,7 @@ function readKnobs(
       ...(maxDeferred.value === undefined ? {} : { maxDeferredBytes: maxDeferred.value }),
       ...(maxHold.value === undefined ? {} : { maxHoldCalls: maxHold.value }),
       ...(drop.value === undefined ? {} : { compactionDropRatio: drop.value }),
+      ...(pressure.value === undefined ? {} : { pressure: pressure.value }),
     },
   }
 }
