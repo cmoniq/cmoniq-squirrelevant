@@ -2,6 +2,25 @@
 
 All notable changes to `@cmoniq/cmoniq-squirrelevant` are documented in this file.
 
+## 0.6.0 - 2026-12-26
+
+### Added
+
+- Add a loopback session API, bounded recall compaction hook, and standalone `ide-adapter` slot lifecycle.
+- Add 3-stage pressure deep-clean, aged assistant message pruning, and compaction advisories.
+- Pass through read-only `GET /v1/models*` requests upstream.
+
+### Fixed
+
+- Prevent `deep_clean` from re-flushing every 4 KB above threshold, log bounded upstream HTTP 400 excerpts, and roll back rejected flushes.
+- Keep pruned `tool_result` blocks and thinking assistant turns non-empty, and drop emptied system messages and empty text blocks after cuts.
+- Clear reset epoch sizing to avoid dead-epoch shadowing, log 404 session misses at `DEBUG`, ignore mid-conversation system/developer messages in session keys, and emit 20-second keepalive progress for silent upstream hops.
+- Harden upstream connection pooling, recall writes, standalone pruning defaults, and Claude Code session keys.
+
+### Documentation
+
+- Document the loopback session API, decoupled IDE compaction hook, 3-stage pressure deep-clean, ceiling-calibration tips, `GET /v1/models*` passthrough events, `upstream_bad_request` events, `maxHoldCalls` defaults, and `storePath` tilde expansion.
+
 ## 0.5.0 - 2026-12-24
 
 ### Added
