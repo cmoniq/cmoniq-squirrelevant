@@ -9,7 +9,10 @@
 #
 # usage:
 #   install_systemd_unit.sh [--config <path>] [--unit <name>] [--entry <path>]
-#                            [--node <path>] [--no-start] [--print-unit]
+#                            [--node <path>] [--no-start] [--print-unit] [--remove]
+#
+# The script records in the tools registry of the machine that the unit owns the service, so that
+# Claude Code and wotter ask systemd for it instead of starting a second process.
 #
 # The places:
 #   --config <path>   the configuration of the process
@@ -20,10 +23,12 @@
 #   --node <path>     the node of the machine (default: the node of the path)
 #   --no-start        install the unit without starting it
 #   --print-unit      print the unit on the standard output and change nothing
+#   --remove          stop and delete the unit; squirrelevant owns its service again
 
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${script_dir}/../../lib/service_unit_owner.sh"
 repo_root="$(cd "${script_dir}/../../.." && pwd)"
 tool_root="${repo_root}/08_devOps_projects/squirrelevant"
 
@@ -33,6 +38,7 @@ entry_path="${tool_root}/dist/src/cli.js"
 node_path="$(command -v node)"
 start_it="yes"
 print_it="no"
+remove_it="no"
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -60,6 +66,10 @@ while [[ $# -gt 0 ]]; do
 		print_it="yes"
 		shift
 		;;
+	--remove)
+		remove_it="yes"
+		shift
+		;;
 	*)
 		printf 'install_systemd_unit.sh does not know the argument "%s"\n' "$1" >&2
 		exit 2
@@ -71,6 +81,14 @@ if [[ ! -f "${entry_path}" ]]; then
 	printf 'the build of squirrelevant is missing: %s - run "npm run build" in %s\n' \
 		"${entry_path}" "${tool_root}" >&2
 	exit 1
+fi
+
+unit_dir="${HOME}/.config/systemd/user"
+unit_file="${unit_dir}/${unit_name}.service"
+
+if [[ "${remove_it}" == "yes" ]]; then
+	remove_service_unit "${node_path}" squirrelevant "${unit_name}"
+	exit 0
 fi
 
 # The unit of the user session. It names the configuration of the developer, in which the
@@ -102,13 +120,12 @@ if [[ ! -f "${config_path}" ]]; then
 	printf 'the configuration %s was created from the one of the tool\n' "${config_path}"
 fi
 
-unit_dir="${HOME}/.config/systemd/user"
-unit_file="${unit_dir}/${unit_name}.service"
 mkdir -p "${unit_dir}"
 printf '%s\n' "${unit_text}" >"${unit_file}"
 
 systemctl --user daemon-reload
 systemctl --user enable "${unit_name}.service"
+record_unit_as_owner "${node_path}" squirrelevant "${unit_name}"
 
 if [[ "${start_it}" == "no" ]]; then
 	printf 'the unit %s.service is installed and enabled; it was not started\n' "${unit_name}"

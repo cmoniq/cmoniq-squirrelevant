@@ -1,15 +1,18 @@
 /**
- * Native `@cmoniq/cmoniq-ide-adapter` hook for squirrelevant (SRQ-SRT-020).
+ * Native `@cmoniq/cmoniq-ide-adapter` hook for squirrelevant (SRQ-SRT-020, SRQ-SRT-022).
  *
  * Preserves capped, live-verified `squirrelevant recall <id>` pointers across IDE compaction
- * and resets the gateway's in-memory session epoch after compaction finishes.
+ * and resets the gateway's in-memory session epoch after compaction finishes. Starts the gateway when a
+ * Claude Code session starts and nothing answers.
  */
 
+import { spawn } from "node:child_process"
 import type { Action, ActionReport, Event, Tool } from "@cmoniq/cmoniq-ide-adapter"
 import { loadConfig } from "./config.js"
 import { configPath } from "./paths.js"
 import type { ActiveRecallPointer, SessionStatusPayload } from "./session-api.js"
 import { SESSIONS_PATH } from "./session-api.js"
+import { startUnreachableProxy, type UnreachableProxy } from "./start-proxy-on-session.js"
 
 /** Default dispatch order so squirrelevant runs alongside rizzstructions without coupling. */
 export const SQUIRRELEVANT_TOOL_ORDER = 20
@@ -30,6 +33,8 @@ export interface SquirrelevantToolOptions {
   readonly timeoutMs?: number
   /** Fetch implementation override for hermetic tests. */
   readonly fetchImpl?: typeof fetch
+  /** Process starter override for hermetic tests. */
+  readonly spawnImpl?: typeof spawn
 }
 
 /**
@@ -73,11 +78,25 @@ export function buildCompactionAdvisoryMessage(status: SessionStatusPayload): st
   return `squirrelevant finished deep lossless pruning and ${counts}. Compact the session (/compact) when ready.`
 }
 
-/** Dispatches compaction lifecycle and advisory events to the loopback gateway. */
+/** Names a proxy that did not come up, and the way out. */
+function buildProxyDownMessage(proxy: UnreachableProxy): string {
+  return `squirrelevant could not start its proxy on ${proxy.url}. Model calls that go through it fail until it runs: start it with "${proxy.startCommand}", or see "squirrelevant doctor".`
+}
+
+/** Dispatches session-start, compaction lifecycle and advisory events to the loopback gateway. */
 async function handleSquirrelevantEvent(
   event: Event,
   options: SquirrelevantToolOptions,
 ): Promise<readonly Action[]> {
+  if (event.kind === "session.start") {
+    if (event.ide !== "claude-code" || options.gatewayUrl) return []
+    const unreachable = await startUnreachableProxy({
+      env: options.env ?? process.env,
+      fetchImpl: options.fetchImpl ?? fetch,
+      spawnImpl: options.spawnImpl ?? spawn,
+    })
+    return unreachable === undefined ? [] : [{ kind: "say", text: buildProxyDownMessage(unreachable) }]
+  }
   if (event.kind === "compaction.before") {
     const status = await fetchSessionStatus(event.sessionId, options)
     if (!status || status.activeRecallIds.length === 0) return []

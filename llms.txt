@@ -27,6 +27,8 @@ Enters transparent byte-for-byte passthrough whenever `config.switch` is `false`
 
 <!-- generated: public-kit.llms-companions -->
 ## Works with
-- [rizzstructions](https://github.com/cmoniq/cmoniq-rizzstructions): Re-injected skills, reminders and handbooks never pile up: only the newest copy of each stays in context.
-- [rattorney](https://github.com/cmoniq/cmoniq-rattorney): Re-read task records drop out: only the latest view of each task stays in context.
+- A guide for your agent (rizzstructions): Your agent gets the guide to the tool when the work calls for the tool. You install no extra skill.
+- Details of a run (tracehound): Hunt down the details of a run of the tool: logged steps, warnings and refusals, in order.
+- Setup and updates (wotter): wotter installs, updates and checks the tool for you, and shows you every step first.
+- Tools with a background service (wotter): wotter looks after the background service of the tool and shows whether the service answers.
 <!-- /generated -->

@@ -1,3 +1,4 @@
+import { readServiceOwner, recordServiceOwner } from "../src/lifecycle/tools-registry.js"
 import assert from "node:assert/strict"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -65,6 +66,11 @@ test("squirrelevant pushFunction (SRQ-SRT-017) and telemetry/feedback CLI (SRQ-S
     const entry = readCmoniqToolsRegistry(cmoniqToolsPath(env)).tools.squirrelevant
     assert.ok(entry?.rizzdeck?.endsWith("/rizzdeck"))
     assert.equal(entry?.pushFunction?.push, "pushSquirrelevantRizzplay")
+    assert.deepEqual(entry?.serviceOwner, { kind: "tool" }, "init names the owner of the service")
+    const unitOwner = { kind: "systemd-user", unit: "squirrelevant.service" } as const
+    recordServiceOwner(unitOwner, env)
+    assert.equal(runInit({ configPath: cfgPath, ide: "none", yes: true, force: false }).ok, true)
+    assert.deepEqual(readServiceOwner(env), unitOwner, "a repeated init keeps the recorded unit")
     assert.ok(entry?.pushFunction?.entry.endsWith("/dist/src/lifecycle/skills.js"))
     assert.throws(
       () => requireSquirrelevantDeckFolder(dir),

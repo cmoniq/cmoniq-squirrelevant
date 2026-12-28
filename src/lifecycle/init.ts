@@ -388,6 +388,7 @@ function registerGateway(configPath: string): string {
     ...existing,
     package: PACKAGE,
     enabled: existing?.enabled ?? true,
+    serviceOwner: existing?.serviceOwner ?? { kind: "tool" },
     configFiles: [configPath],
     ideHooks: mergedHooks,
     rizzdeck: deckDir,

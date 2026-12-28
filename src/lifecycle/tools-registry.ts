@@ -9,11 +9,14 @@
  */
 import {
   cmoniqToolsPath,
+  readCmoniqServiceOwner,
   readCmoniqToolEntry as sharedReadCmoniqToolEntry,
   readCmoniqToolsRegistry as sharedReadCmoniqToolsRegistry,
   removeCmoniqToolEntry as sharedRemoveCmoniqToolEntry,
+  setCmoniqServiceOwner,
   upsertCmoniqToolEntry as sharedUpsertCmoniqToolEntry,
   writeCmoniqToolsRegistry as sharedWriteCmoniqToolsRegistry,
+  type CmoniqServiceOwner,
   type CmoniqToolEntry,
   type CmoniqToolsRegistry,
 } from "@cmoniq/cmoniq-config"
@@ -55,6 +58,16 @@ export function upsertToolEntry(
   env: NodeJS.ProcessEnv = process.env,
 ): string {
   return sharedUpsertCmoniqToolEntry(registryPath(env), toolName, entry)
+}
+
+/** Who starts, restarts and stops the gateway on this machine. */
+export function readServiceOwner(env: NodeJS.ProcessEnv = process.env): CmoniqServiceOwner {
+  return readCmoniqServiceOwner(registryPath(env), TOOL_NAME)
+}
+
+/** Records who starts, restarts and stops the gateway; `scripts/install_systemd_unit.sh` calls it. */
+export function recordServiceOwner(owner: CmoniqServiceOwner, env: NodeJS.ProcessEnv = process.env): string {
+  return setCmoniqServiceOwner(registryPath(env), TOOL_NAME, owner)
 }
 
 /** Removes the entry of one tool from the registry, keeping every other tool as it is. */

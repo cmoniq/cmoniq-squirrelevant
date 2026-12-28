@@ -81,7 +81,9 @@ squirrelevant version                                                  print ver
 | `ide hooks` | `tools.squirrelevant.ideHooks` is registered and the shared `ide-adapter` plugin slot is installed | `squirrelevant update` |
 | `skills` | The installed squirrelevant skills are up to date with the bundled ones | `squirrelevant update` |
 
-The way out belongs to the failed checks only: a check that passed names none. Without `--json` the report is one line per check (`ok  <name>: <detail>` or `FAIL <name>: <detail> (<way out>)`); with `--json` it is one document on `stdout`:
+The way out belongs to the failed checks only: a check that passed names none. Without `--json` the report is one line per check (`ok  <name>: <detail>` or `FAIL <name>: <detail> (<way out>)`); with `--json` it is one document on `stdout`.
+
+**Example:**
 
 ```json
 {
@@ -251,12 +253,22 @@ Optional per-route `cache.routes.<route>.pressure` (or global `cache.pressure`) 
 
 `squirrelevant init` and `update` register `createSquirrelevantTool` under `tools.squirrelevant.ideHooks` in `~/.config/cmoniq/cmoniq-tools.json` and install the shared `@cmoniq/cmoniq-ide-adapter` plugin slot for detected IDEs; `squirrelevant uninstall` removes the shared slot only when no other registered tool declares `ideHooks`.
 
-The IDE hook of the gateway (`createSquirrelevantTool()`) keeps the recall pointers alive across a compaction of the IDE, and it never blocks the IDE:
+The IDE hook of the gateway (`createSquirrelevantTool()`) keeps the recall pointers alive across a compaction of the IDE, and it brings the proxy back for Claude Code:
 
+- When a Claude Code session begins and nothing answers on the loopback address, it asks the [service owner](#service-owner) to start the proxy and waits up to 2 seconds for it. Claude Code sends its first model call after the hook ends. A proxy that does not come up is named in the session.
+- It starts no proxy when `SQUIRRELEVANT_URL` names another address, or when the configuration is missing or invalid. It does not run while squirrelevant is disabled in the tools registry, does not cover other IDEs, and does not revive a proxy that stops during a session.
 - On `compaction.before` it reads `GET /sessions/<id>` from the loopback gateway with a bounded fail-open timeout (`DEFAULT_HOOK_TIMEOUT_MS`, 200 ms). An unreachable gateway, a refused answer, or a payload it does not know yields no action at all.
 - It injects one `inform-compaction` instruction only when the session carries active recall pointers; a session without them is left alone.
 - The instruction lists the capped, live-verified `squirrelevant recall <id>` pointers and tells the summarizer to keep only those and to drop the stale older ones.
 - On `compaction.after` it sends `POST /sessions/<id>/reset`, so the epoch of the session starts again.
+
+### Service owner
+
+`tools.squirrelevant.serviceOwner` in `~/.config/cmoniq/cmoniq-tools.json` names who starts the proxy. `squirrelevant init` records `{ "kind": "tool" }`: squirrelevant starts `squirrelevant serve` itself. With a systemd user unit, `scripts/install_systemd_unit.sh` records the unit; for a unit you wrote yourself, set it by hand:
+
+```json
+"serviceOwner": { "kind": "systemd-user", "unit": "squirrelevant.service" }
+```
 
 ---
 

@@ -48,6 +48,11 @@ export interface SessionApiDependencies {
   readonly config: SquirrelevantConfig
 }
 
+/** The refusal of a session id that names no active session. */
+function refusalOfUnknownSession(id: string): string {
+  return `REFUSED: no active session matched "${id}". Use the session id of the IDE; a session is active from its first model call through squirrelevant until it was idle for too long.`
+}
+
 /**
  * Handles `GET /sessions/<id>` and `POST /sessions/<id>/reset` on the loopback gateway.
  *
@@ -61,7 +66,7 @@ export function handleSessionsRequest(
 ): void {
   const rest = path.slice(SESSIONS_PATH.length).replace(/^\//, "")
   if (rest.length === 0) {
-    refuseSessionRequest(response, 404, "not_found", `REFUSED: session path ${path} names no session id.`)
+    refuseSessionRequest(response, 404, "not_found", `REFUSED: session path ${path} names no session id; use ${SESSIONS_PATH}/<session-id>.`)
     return
   }
   const segments = rest.split("/")
@@ -77,7 +82,7 @@ export function handleSessionsRequest(
     handleAckAdvisory(decodeSegment(segments[0]!), request, response, deps)
     return
   }
-  refuseSessionRequest(response, 404, "not_found", `REFUSED: unknown session route ${path}.`)
+  refuseSessionRequest(response, 404, "not_found", `REFUSED: unknown session route ${path}. The routes are ${SESSIONS_PATH}/<session-id>, and /reset and /ack-advisory below it.`)
 }
 
 /** Answers `GET /sessions/<id>` with live epoch metrics and verified active recall pointers. */
@@ -98,7 +103,7 @@ function handleSessionStatus(
   }
   const snapshot = deps.epochs.snapshot(id)
   if (!snapshot) {
-    refuseSessionRequest(response, 404, "not_found", `REFUSED: no active session matched "${id}".`)
+    refuseSessionRequest(response, 404, "not_found", refusalOfUnknownSession(id))
     return
   }
   const store = new RecallStore(deps.config.storePath, deps.config.retentionSeconds)
@@ -137,7 +142,7 @@ function handleAckAdvisory(
   }
   const resolved = deps.epochs.ackAdvisory(id)
   if (!resolved) {
-    refuseSessionRequest(response, 404, "not_found", `REFUSED: no active session matched "${id}".`)
+    refuseSessionRequest(response, 404, "not_found", refusalOfUnknownSession(id))
     return
   }
   writeJson(response, 200, { ok: true, session: resolved })
@@ -161,7 +166,7 @@ function handleSessionReset(
   }
   const resolved = deps.epochs.resetSession(id)
   if (!resolved) {
-    refuseSessionRequest(response, 404, "not_found", `REFUSED: no active session matched "${id}".`)
+    refuseSessionRequest(response, 404, "not_found", refusalOfUnknownSession(id))
     return
   }
   reportNote("the epoch of the session was reset by hook request", "squirrelevant.session.reset", {

@@ -2,6 +2,17 @@
 
 All notable changes to `@cmoniq/cmoniq-squirrelevant` are documented in this file.
 
+## 0.7.0 - 2026-12-28
+
+### Added
+
+- A new Claude Code session starts the squirrelevant proxy when it is not running, for example after a restart of the computer. The session waits up to 2 seconds for the proxy; if it does not come up, the session names the command to run.
+- The tools registry names who starts the proxy (`serviceOwner`): squirrelevant itself, or your systemd user unit. With a unit, Claude Code asks systemd for the proxy, so there is never a second one. `scripts/install_systemd_unit.sh` records the unit, and its new `--remove` option deletes the unit again.
+
+### Documentation
+
+- Describe when Claude Code starts the proxy, how to record your own unit, and that other IDEs still need it running first.
+
 ## 0.6.1 - 2026-12-28
 
 ### Changed

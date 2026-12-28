@@ -42,7 +42,7 @@ squirrelevant init --yes
 # 3. Validate the active config
 squirrelevant check --json
 
-# 4. Start the loopback proxy (keep running in another terminal or background)
+# 4. Start the loopback proxy (Claude Code starts it again by itself after a reboot; other IDEs need it running first)
 squirrelevant serve &
 
 # 5. Verify config, self-loop guard, recall store, IDE routing, skills, and live loopback proxy
@@ -179,6 +179,8 @@ scripts/install_systemd_unit.sh --config ~/.config/squirrelevant/config.json
 ```
 
 Pass `--print-unit` to inspect the generated unit first, or `--no-start` to write it without starting.
+
+The script records the unit as the owner of the proxy, so Claude Code and `wotter` ask systemd to start it and never start a second one. Pass `--remove` to stop and delete the unit. If you wrote your own unit, [record it as the owner](reference.md#service-owner).
 
 </details>
 

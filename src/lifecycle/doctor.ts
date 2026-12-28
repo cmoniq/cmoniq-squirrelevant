@@ -11,11 +11,11 @@ import { loadConfig } from "../config.js"
 import { storePath } from "../paths.js"
 import { detectRoutes } from "./consumers.js"
 import { isOwnLoopback, loopbackOrigin } from "./upstream-chain.js"
-import { TOOL_NAME, readToolEntry } from "./tools-registry.js"
+import { TOOL_NAME, readServiceOwner, readToolEntry } from "./tools-registry.js"
 import { checkSquirrelevantIdeHooks } from "./ide-hooks.js"
 import { checkSquirrelevantSkills } from "./skills.js"
 import { readSquirrelevantTelemetryStatus } from "./telemetry.js"
-import type { TelemetryDoctorStatus } from "@cmoniq/cmoniq-config"
+import { supervisorCommand, type TelemetryDoctorStatus } from "@cmoniq/cmoniq-config"
 
 /** The port of the gateway, when the configuration of the machine names none. */
 const FALLBACK_PORT = 8792
@@ -107,7 +107,8 @@ async function checkGateway(port: number, configPath: string): Promise<DoctorChe
     name: "gateway",
     ok: false,
     detail: `nothing answers on ${origin}`,
-    remediation: `squirrelevant serve --config ${configPath}`,
+    remediation:
+      supervisorCommand(readServiceOwner(), "start")?.join(" ") ?? `squirrelevant serve --config ${configPath}`,
   }
 }
 

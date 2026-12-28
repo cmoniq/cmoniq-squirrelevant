@@ -34,7 +34,6 @@
 
 <!-- generated: public-kit.readme-glance -->
 - **Why** — Waits for the cache to pay off · Nothing is ever lost · Reversible setup · Live, fail-safe config → [more](#why-squirrelevant)
-- **Better with** — <img src="./assets/companions/rizzstructions.svg" alt="" width="20" height="20" align="absmiddle" /> rizzstructions · <img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" /> rattorney → [gains](#better-with-cmoniq)
 - **Start** — `npm install -g @cmoniq/cmoniq-squirrelevant` then `squirrelevant init --yes` → [Get Started](#get-started)
 - **Surface** — `POST /v1/chat/completions` · `POST /v1/messages` · `GET /recall/<id>` · `GET /sessions/<id>` · `POST /sessions/<id>/reset`, `/ack-advisory` · `GET /health` → [Gateway Surface](#gateway-surface)
 <!-- /generated -->
@@ -67,34 +66,14 @@ AFTER — once the flush pays off:
 <!-- generated: public-kit.readme-companions -->
 ## Better with Cmoniq
 
-squirrelevant runs on its own. Each tool below adds a gain when it runs next to it.
+squirrelevant works alone. Each tool below adds a gain when used together with squirrelevant.
 
-<details>
-<summary><img src="./assets/companions/rizzstructions.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ rizzstructions</strong> — Re-injected skills, reminders and handbooks never pile up: only the newest copy of each stays in context.</summary>
+**Shared with other Cmoniq tools:**
 
-rizzstructions marks every prompt it injects with its origin. When the same skill, reminder, handbook, manual, domain or instruction is injected again, squirrelevant cuts the older copy, so a long session carries each instruction once instead of once per injection. The cut copy stays recallable like every other cut.
-
-```bash
-npm install -g @cmoniq/cmoniq-rizzstructions
-rizzstructions init --ide auto
-```
-
-→ [github.com/cmoniq/cmoniq-rizzstructions](https://github.com/cmoniq/cmoniq-rizzstructions)
-
-</details>
-
-<details>
-<summary><img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ rattorney</strong> — Re-read task records drop out: only the latest view of each task stays in context.</summary>
-
-Every rattorney task command (create, show, edit, update) prints the task as a marked section. When the agent reads the same task again, squirrelevant cuts the earlier view, so the context holds the current state of each task and not its whole reading history.
-
-```bash
-npm install -g @cmoniq/cmoniq-rattorney
-```
-
-→ [github.com/cmoniq/cmoniq-rattorney](https://github.com/cmoniq/cmoniq-rattorney)
-
-</details>
+- **A guide for your agent** (rizzstructions): Your agent gets the guide to the tool when the work calls for the tool. You install no extra skill.
+- **Details of a run** (tracehound): Hunt down the details of a run of the tool: logged steps, warnings and refusals, in order.
+- **Setup and updates** (wotter): wotter installs, updates and checks the tool for you, and shows you every step first.
+- **Tools with a background service** (wotter): wotter looks after the background service of the tool and shows whether the service answers.
 
 <sub>All Cmoniq tools: <a href="https://cmoniq.eu">cmoniq.eu</a></sub>
 <!-- /generated -->
@@ -132,7 +111,7 @@ squirrelevant exposes loopback proxy, recall, session-coordination, and health r
 1. **Standalone protocol rules** *(no prompt markers required)*: cut superseded reads of the same file range (`duplicateFileReads`) and large, aged tool results (`bulkyToolOutputs`).
 2. **Marked context control** *(optional)*: cut marked areas and sections that upstream agent harnesses — such as the [Cmoniq companions](#better-with-cmoniq) — write into the prompt, while preserving the configured `keepKinds`.
 3. **Break-even epoch scheduler & high-pressure deep clean**: holds cuts in memory per session so forwarded prefixes stay byte-identical until `cacheTtlSeconds` expires, the projected cache-read savings exceed the suffix rewrite cost, or a safety bound (`maxDeferredBytes` / `maxHoldCalls`) triggers. Under opt-in per-route/per-model `pressure` thresholds, runs one atomic lossless `deep_clean` (stricter tool-output pruning plus aged bulky assistant prose archived behind `msg:<hash>` previews) and flags `compaction.recommended = true` in the same boundary if context still exceeds ceiling.
-4. **IDE compaction hook (`@cmoniq/cmoniq-ide-adapter`)**: preserves capped, live-verified `squirrelevant recall <id>` pointers across compaction, resets epoch state afterward, and triggers OpenCode's native `ctx.session.compact` when `autoCompact: true` (falling back to a once-per-epoch `/compact` nudge on Claude Code, Codex, and Antigravity). See [docs/reference.md](docs/reference.md) for the exact formulas and all knobs.
+4. **IDE hook (`@cmoniq/cmoniq-ide-adapter`)**: starts the proxy when a Claude Code session begins and nothing answers, preserves capped, live-verified `squirrelevant recall <id>` pointers across compaction, resets epoch state afterward, and triggers OpenCode's native `ctx.session.compact` when `autoCompact: true` (falling back to a once-per-epoch `/compact` nudge on Claude Code, Codex, and Antigravity). See [docs/reference.md](docs/reference.md) for the exact formulas and all knobs.
 
 </details>
 

@@ -132,6 +132,7 @@ test("TST-SRT-019: GET /sessions/<id> and POST /sessions/<id>/reset work across 
     // Unknown session and invalid methods return clean 404 / 405 refusals.
     const missing = await fetch(`http://127.0.0.1:${port}/sessions/no-such-session`)
     assert.equal(missing.status, 404)
+    assert.match(await missing.clone().text(), /no active session matched .*Use the session id of the IDE/)
     const missingId = await fetch(`http://127.0.0.1:${port}/sessions`)
     assert.equal(missingId.status, 404)
     const wrongMethod = await fetch(`http://127.0.0.1:${port}/sessions/s1`, { method: "DELETE" })
