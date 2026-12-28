@@ -1,8 +1,15 @@
-import { test } from "node:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { after, test } from "node:test"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import {
+  runDoctorCommand,
+  runInitCommand,
+  runUninstallCommand,
+  runUpdateCommand,
+} from "../src/lifecycle/cli-lifecycle.js"
+import { closeLogger, createSquirrelevantLogger, setLogger } from "../src/logging/logger.js"
 import { runCli } from "./helpers.js"
 
 /**
@@ -71,8 +78,14 @@ const REGISTRY_BEFORE = [
  * settings of the consumers are left away, so that the report of the doctor has nothing to
  * route.
  */
+const machineDirs: string[] = []
+after(() => {
+  for (const dir of machineDirs) rmSync(dir, { recursive: true, force: true })
+})
+
 function buildMachine(withConsumers = true): Machine {
   const root = mkdtempSync(join(tmpdir(), "squirrelevant-lifecycle-"))
+  machineDirs.push(root)
   const claude = join(root, ".claude", "settings.json")
   const opencode = join(root, ".config", "opencode", "opencode.json")
   const registry = join(root, ".config", "cmoniq", "cmoniq-tools.json")
@@ -371,7 +384,7 @@ test("TST-SRT-015: the check of the configuration and the recall of a cut are JS
 
 test("TST-SRT-015: every command of the lifecycle refuses a flag that it does not know", async () => {
   const machine = buildMachine()
-  for (const command of ["init", "uninstall", "doctor"]) {
+  for (const command of ["init", "update", "uninstall", "doctor"]) {
     const answer = await runCli([command, "--bogus"], environmentOf(machine))
     if (answer.code !== 2) {
       throw new Error(`squirrelevant ${command} answered with the code ${answer.code}: ${answer.stdout}${answer.stderr}`)
@@ -379,6 +392,58 @@ test("TST-SRT-015: every command of the lifecycle refuses a flag that it does no
     if (!answer.stderr.includes("--bogus")) {
       throw new Error(`squirrelevant ${command} refused an unknown flag without naming it: ${answer.stderr}`)
     }
+
+    const extra = await runCli([command, "unexpected-arg"], environmentOf(machine))
+    if (extra.code !== 2) {
+      throw new Error(`squirrelevant ${command} unexpected-arg answered with ${extra.code}: ${extra.stdout}${extra.stderr}`)
+    }
+    if (!extra.stderr.includes("unexpected-arg") || !extra.stderr.includes(`squirrelevant ${command} --help`)) {
+      throw new Error(`squirrelevant ${command} unexpected-arg refusal lacked arg or usage: ${extra.stderr}`)
+    }
+
+    const afterBool = await runCli([command, "--json", "stray-word"], environmentOf(machine))
+    if (afterBool.code !== 2) {
+      throw new Error(`squirrelevant ${command} --json stray-word answered with ${afterBool.code}: ${afterBool.stdout}${afterBool.stderr}`)
+    }
+    if (!afterBool.stderr.includes("stray-word")) {
+      throw new Error(`squirrelevant ${command} --json stray-word refusal lacked stray-word: ${afterBool.stderr}`)
+    }
+  }
+
+  // Direct lifecycle command handlers also refuse unknown flags (with nearest match) and extra args.
+  const captureErr = async (fn: () => number | Promise<number>): Promise<{ code: number; stderr: string }> => {
+    const messages: string[] = []
+    closeLogger()
+    setLogger(
+      createSquirrelevantLogger({
+        console: false,
+        file: false,
+        sinks: [{ name: "capture", write: (event) => { messages.push(event.message) } }],
+      }),
+    )
+    try {
+      const code = await fn()
+      return { code, stderr: messages.join("\n") }
+    } finally {
+      closeLogger()
+    }
+  }
+
+  const initTypo = await captureErr(() => runInitCommand(["--yess"], machine.config))
+  if (initTypo.code !== 2 || !initTypo.stderr.includes("--yess") || !initTypo.stderr.includes("--yes")) {
+    throw new Error(`runInitCommand(["--yess"]) should refuse with nearest flag --yes: code=${initTypo.code} stderr=${initTypo.stderr}`)
+  }
+  const updateWrongFlag = await captureErr(() => runUpdateCommand(["--purge"], machine.config))
+  if (updateWrongFlag.code !== 2 || !updateWrongFlag.stderr.includes("--purge")) {
+    throw new Error(`runUpdateCommand(["--purge"]) should refuse unknown flag: code=${updateWrongFlag.code} stderr=${updateWrongFlag.stderr}`)
+  }
+  const uninstallExtra = await captureErr(() => runUninstallCommand(["--purge", "extra"], machine.config))
+  if (uninstallExtra.code !== 2 || !uninstallExtra.stderr.includes("extra")) {
+    throw new Error(`runUninstallCommand(["--purge", "extra"]) should refuse extra arg: code=${uninstallExtra.code} stderr=${uninstallExtra.stderr}`)
+  }
+  const doctorWrongFlag = await captureErr(() => runDoctorCommand(["--port", "8792"], machine.config))
+  if (doctorWrongFlag.code !== 2 || !doctorWrongFlag.stderr.includes("--port")) {
+    throw new Error(`runDoctorCommand(["--port", "8792"]) should refuse unknown flag: code=${doctorWrongFlag.code} stderr=${doctorWrongFlag.stderr}`)
   }
 })
 

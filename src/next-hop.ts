@@ -81,6 +81,8 @@ export interface NextHopCall {
   fetchImpl?: typeof fetch
   /** Optional shared upstream dispatcher owned by the caller; never closed per call. */
   dispatcher?: Agent
+  /** Optional signal aborting the upstream call on gateway shutdown or caller hangup. */
+  signal?: AbortSignal
 }
 
 export type NextHopResult =
@@ -97,12 +99,21 @@ export type NextHopResult =
  */
 export async function callNextHop(call: NextHopCall): Promise<NextHopResult> {
   const controller = new AbortController()
+  const onExternalAbort = () => controller.abort(call.signal?.reason)
+  if (call.signal) {
+    if (call.signal.aborted) {
+      controller.abort(call.signal.reason)
+    } else {
+      call.signal.addEventListener("abort", onExternalAbort, { once: true })
+    }
+  }
   const timer = setTimeout(() => controller.abort(), call.timeoutSeconds * 1000 + ABORT_GRACE_MS)
   // Reuse a pooled dispatcher when the caller supplies one; otherwise close our one-shot pool on release.
   const ownedDispatcher = call.fetchImpl || call.dispatcher ? undefined : dispatcherFor(call.timeoutSeconds)
   const dispatcher = call.fetchImpl ? undefined : (call.dispatcher ?? ownedDispatcher)
   const release = () => {
     clearTimeout(timer)
+    call.signal?.removeEventListener("abort", onExternalAbort)
     void ownedDispatcher?.close()
   }
   try {
@@ -183,11 +194,18 @@ export class NextHopPool {
     return agent
   }
 
-  /** Closes every pooled upstream dispatcher when the gateway shuts down. */
+  /** Closes every pooled upstream dispatcher cleanly once idle. */
   async close(): Promise<void> {
     const pending = [...this.agents.values()]
     this.agents.clear()
     await Promise.all(pending.map((agent) => agent.close()))
+  }
+
+  /** Destroys every pooled upstream dispatcher immediately on shutdown so waiting calls cannot hang. */
+  async destroy(): Promise<void> {
+    const pending = [...this.agents.values()]
+    this.agents.clear()
+    await Promise.all(pending.map((agent) => agent.destroy()))
   }
 }
 
@@ -253,6 +271,11 @@ export function writeAnswer(
   release: () => void,
   path: string,
 ): Promise<{ usage: TokenUsage; errorExcerpt: string | null }> {
+  if (response.destroyed || response.writableEnded) {
+    void upstream.body?.cancel().catch(() => {})
+    release()
+    return Promise.resolve({ usage: EMPTY_TOKEN_USAGE, errorExcerpt: null })
+  }
   response.writeHead(upstream.status, answerHeaders(upstream.headers))
   const body = upstream.body
   if (!body) {

@@ -2,6 +2,22 @@
 
 All notable changes to `@cmoniq/cmoniq-squirrelevant` are documented in this file.
 
+## 0.6.1 - 2026-12-28
+
+### Changed
+
+- Require `@cmoniq/cmoniq-ide-adapter` `^0.14.0` and `@cmoniq/cmoniq-rizzler` `^0.5.0`.
+
+### Fixed
+
+- Validate lifecycle CLI flags strictly and require `pushFunction` during rizzplay installation.
+- Subsume inner section cuts only when the enclosing pruned area actually removes them.
+- Abort waiting upstream provider calls immediately on service stop or caller hangup.
+
+### Documentation
+
+- Document the hashed fallback session key, the `doctor` report fields, and the compaction hook in the reference, and remove local home paths from the `doctor` example.
+
 ## 0.6.0 - 2026-12-26
 
 ### Added

@@ -22,7 +22,7 @@ import {
 } from "./upstream-backup.js"
 import { TOOL_NAME, readToolEntry, upsertToolEntry } from "./tools-registry.js"
 import { installSquirrelevantIdeSlots, squirrelevantIdeHookEntry } from "./ide-hooks.js"
-import { deliverSquirrelevantSkills, squirrelevantDeckFolder, squirrelevantPushFunction } from "./skills.js"
+import { deliverSquirrelevantSkills, requireSquirrelevantDeckFolder, squirrelevantPushFunction } from "./skills.js"
 import {
   ANTHROPIC_UPSTREAM,
   DEFAULT_ANTHROPIC_UPSTREAM,
@@ -377,7 +377,7 @@ function patchConsumers(patched: readonly PatchedRoute[]): void {
 /** Registers the gateway, rizzplay push function, and IDE hook in `cmoniq-tools.json`. */
 function registerGateway(configPath: string): string {
   const existing = readToolEntry(TOOL_NAME)
-  const deckDir = squirrelevantDeckFolder()
+  const deckDir = requireSquirrelevantDeckFolder()
   const existingHooks = Array.isArray(existing?.ideHooks) ? existing.ideHooks : []
   const hook = squirrelevantIdeHookEntry()
   const mergedHooks = [
@@ -390,6 +390,7 @@ function registerGateway(configPath: string): string {
     enabled: existing?.enabled ?? true,
     configFiles: [configPath],
     ideHooks: mergedHooks,
-    ...(deckDir === undefined ? {} : { rizzdeck: deckDir, pushFunction: squirrelevantPushFunction(deckDir) }),
+    rizzdeck: deckDir,
+    pushFunction: squirrelevantPushFunction(deckDir),
   })
 }

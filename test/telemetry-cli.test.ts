@@ -13,7 +13,7 @@ import {
 } from "@cmoniq/cmoniq-config"
 import { runDoctor } from "../src/lifecycle/doctor.js"
 import { runInit } from "../src/lifecycle/init.js"
-import { pushSquirrelevantRizzplay } from "../src/lifecycle/skills.js"
+import { pushSquirrelevantRizzplay, requireSquirrelevantDeckFolder } from "../src/lifecycle/skills.js"
 import {
   maybeDispatchSquirrelevantDailyPulse,
   maybeDispatchSquirrelevantUninstallPulse,
@@ -63,8 +63,14 @@ test("squirrelevant pushFunction (SRQ-SRT-017) and telemetry/feedback CLI (SRQ-S
     const init = runInit({ configPath: cfgPath, ide: "none", yes: true, force: false })
     assert.equal(init.ok, true)
     const entry = readCmoniqToolsRegistry(cmoniqToolsPath(env)).tools.squirrelevant
+    assert.ok(entry?.rizzdeck?.endsWith("/rizzdeck"))
     assert.equal(entry?.pushFunction?.push, "pushSquirrelevantRizzplay")
     assert.ok(entry?.pushFunction?.entry.endsWith("/dist/src/lifecycle/skills.js"))
+    assert.throws(
+      () => requireSquirrelevantDeckFolder(dir),
+      /bundled rizzdeck of squirrelevant is missing/,
+      "missing bundled rizzdeck must fail loudly instead of silently omitting pushFunction",
+    )
 
     const pushed = pushSquirrelevantRizzplay({ env })
     assert.ok(pushed.files.length >= 1)

@@ -7,7 +7,8 @@ import { controlCall } from "./controlled-call.js"
 import { CacheEpochs } from "./epoch.js"
 import { getLogger } from "./logging/logger.js"
 import { reportDebug, reportRefusal, reportWarning } from "./logging/output.js"
-import { callNextHop, NextHopPool, writeAnswer } from "./next-hop.js"
+import { abortableNextHop } from "./abort-upstream.js"
+import { NextHopPool, writeAnswer } from "./next-hop.js"
 import { RecallStore } from "./recall-store.js"
 import { isSquirrelevantRuntimeEnabled } from "./runtime-toggle.js"
 import { handleSessionsRequest, SESSIONS_PATH } from "./session-api.js"
@@ -75,6 +76,8 @@ export class SquirrelevantServer {
   private readonly epochs = new CacheEpochs()
   /** Pooled upstream HTTP/TLS dispatchers keyed by configured timeout seconds. */
   private readonly nextHopPool = new NextHopPool()
+  /** Aborted by `close()` so in-flight upstream calls terminate immediately on stop. */
+  private readonly shutdownController = new AbortController()
 
   constructor(private readonly dependencies: ServerDependencies) {}
 
@@ -104,11 +107,14 @@ export class SquirrelevantServer {
     return Math.round((Date.now() - this.startedAt) / 1000)
   }
 
-  /** Stops the gateway and closes the calls that are open. */
+  /** Stops the gateway and aborts open caller and upstream calls immediately. */
   async close(): Promise<void> {
-    this.server?.closeAllConnections()
-    this.server?.close()
-    await this.nextHopPool.close()
+    this.shutdownController.abort(new Error("gateway shutting down"))
+    const server = this.server
+    this.server = undefined
+    server?.closeAllConnections()
+    server?.close()
+    await this.nextHopPool.destroy()
   }
 
   /**
@@ -187,15 +193,19 @@ export class SquirrelevantServer {
       cuts_deferred: controlled.cutsDeferred,
       epoch_flushed: controlled.epochFlushed,
     })
-    const outcome = await callNextHop({
-      method: "POST",
-      baseUrl: hop,
-      path: route.protocolPath,
-      headers: request.headers,
-      body: controlled.body,
-      timeoutSeconds: config.timeoutSeconds,
+    const outcome = await abortableNextHop({
+      response,
+      shutdown: this.shutdownController.signal,
+      pool: this.nextHopPool,
       fetchImpl: this.dependencies.fetchImpl,
-      dispatcher: this.dependencies.fetchImpl ? undefined : this.nextHopPool.get(config.timeoutSeconds),
+      timeoutSeconds: config.timeoutSeconds,
+      call: {
+        method: "POST",
+        baseUrl: hop,
+        path: route.protocolPath,
+        headers: request.headers,
+        body: controlled.body,
+      },
     })
     if (!outcome.ok) {
       const message = nextHopRefusal(outcome.reason, hop)
@@ -258,14 +268,18 @@ export class SquirrelevantServer {
       answerJson(response, 404, { error: { kind: "not_found", message } })
       return
     }
-    const outcome = await callNextHop({
-      method: "GET",
-      baseUrl: route.nextHop,
-      path: `${route.upstreamPath}${query}`,
-      headers: request.headers,
-      timeoutSeconds: config.timeoutSeconds,
+    const outcome = await abortableNextHop({
+      response,
+      shutdown: this.shutdownController.signal,
+      pool: this.nextHopPool,
       fetchImpl: this.dependencies.fetchImpl,
-      dispatcher: this.dependencies.fetchImpl ? undefined : this.nextHopPool.get(config.timeoutSeconds),
+      timeoutSeconds: config.timeoutSeconds,
+      call: {
+        method: "GET",
+        baseUrl: route.nextHop,
+        path: `${route.upstreamPath}${query}`,
+        headers: request.headers,
+      },
     })
     if (!outcome.ok) {
       const message = nextHopRefusal(outcome.reason, route.nextHop)
@@ -374,6 +388,7 @@ function parseJsonBuffer(body: Buffer): unknown {
 
 /** Answers a caller with a JSON body. */
 function answerJson(response: ServerResponse, status: number, body: unknown): void {
+  if (response.destroyed || response.writableEnded) return
   const text = JSON.stringify(body)
   response.writeHead(status, {
     "content-type": "application/json",

@@ -3,7 +3,7 @@
   "tool": "squirrelevant",
   "version": "0.1.0",
   "sourceRizzdeck": "rizzdeck/rizzdeck.json",
-  "inputHash": "5303139788843308a206f165f6b347de6cbe0da2e7fbe13dd078cf2f19875815",
+  "inputHash": "81a8a5b3fd18e9c947e0dc43a1835e87b0cb2db16bf7998fb42156c2b965a593",
   "readOnly": true,
   "skills": [
     {
@@ -14,11 +14,6 @@
       "always": false,
       "priority": "normal",
       "triggers": [
-        {
-          "tools": [
-            "squirrelevant"
-          ]
-        },
         {
           "promptMatches": "\\bsquirrelevant\\b|recall\\s+tool-result:|cache-aware\\s+pruning|context\\s+pruning\\s+proxy"
         }
@@ -51,5 +46,32 @@
     }
   ],
   "reminders": [],
-  "conditionalInstructions": []
+  "conditionalInstructions": [
+    {
+      "id": "squirrelevant-before-mutating-commands",
+      "title": "Verify IDE routing and session scope before mutating squirrelevant",
+      "purpose": "Guards squirrelevant init --yes, uninstall, and session reset calls that rewrite IDE baseURL config or drop cached session pruning state.",
+      "on": [
+        "tool.before"
+      ],
+      "priority": "high",
+      "trigger": {
+        "when": {
+          "commandMatches": "\\bsquirrelevant\\s+(?:init\\b[^\\n]*--yes|uninstall\\b)|/sessions/[^\\s/]+/reset\\b"
+        },
+        "followUpAction": "Preview squirrelevant init before --yes, confirm IDE baseURL/routing scope before uninstall (omitting --purge unless requested), and verify the target session ID before POST /sessions/<id>/reset."
+      },
+      "until": "step-end",
+      "forms": {
+        "full": "`squirrelevant init --yes` and `squirrelevant uninstall` rewrite IDE `baseURL` routing and tool registry entries, while `POST /sessions/<id>/reset` discards cached pruning state for a session:\n\n- Preview `squirrelevant init` without `--yes` first so you see every IDE file that will change.\n- Omit `--purge` on `squirrelevant uninstall` unless deleting stored configuration and state was explicitly requested.\n- Verify the exact session ID before calling `/sessions/<id>/reset`, and run `squirrelevant check --json` / `squirrelevant doctor --json` after lifecycle changes.",
+        "brief": "squirrelevant init --yes and uninstall rewrite IDE baseURL routing, and POST /sessions/<id>/reset drops cached session state; preview first, omit --purge unless requested, and verify with squirrelevant doctor --json.",
+        "nudge": "Preview squirrelevant init/uninstall before mutating IDE routing, and confirm session ID before reset."
+      },
+      "standaloneFallback": {
+        "skill": "use-squirrelevant",
+        "section": "lifecycle-commands",
+        "callout": "warning"
+      }
+    }
+  ]
 }

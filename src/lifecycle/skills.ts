@@ -91,18 +91,26 @@ function skillIdesFor(selection: IdeSelection): readonly RizzlerIde[] | undefine
 }
 
 /**
+ * Require the bundled rizzdeck folder of the package, failing loudly when missing (SRQ-SRT-017).
+ */
+export function requireSquirrelevantDeckFolder(start?: string): string {
+  const deckFolder = squirrelevantDeckFolder(start)
+  if (deckFolder === undefined) {
+    throw new Error(
+      `ERROR: the bundled rizzdeck of ${TOOL_NAME} is missing (expected ${DECK_FOLDER_NAME}/${DECK_FILE_NAME}).`,
+    )
+  }
+  return deckFolder
+}
+
+/**
  * The deck of the skills that the package carries with it.
  *
  * A package without a deck carries no skills, and the gateway says so instead of writing
  * nothing and reporting that it did.
  */
 function loadBundledDeck(): { readonly deckFolder: string; readonly deck: ReturnType<typeof loadRizzdeck> } {
-  const deckFolder = squirrelevantDeckFolder()
-  if (deckFolder === undefined) {
-    throw new Error(
-      `ERROR: the bundled rizzdeck of ${TOOL_NAME} is missing (expected ${DECK_FOLDER_NAME}/${DECK_FILE_NAME}).`,
-    )
-  }
+  const deckFolder = requireSquirrelevantDeckFolder()
   const deck = loadRizzdeck(deckFolder)
   validateRizzdeck(deck)
   return { deckFolder, deck }

@@ -1,8 +1,13 @@
 import assert from "node:assert/strict"
-import { createServer, type Server } from "node:http"
+import { spawn } from "node:child_process"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { createServer, request as httpRequest, type Server } from "node:http"
 import { createServer as createHttp2Server, type ServerHttp2Stream } from "node:http2"
 import type { AddressInfo } from "node:net"
+import { tmpdir } from "node:os"
+import { dirname, join, resolve } from "node:path"
 import { test } from "node:test"
+import { fileURLToPath } from "node:url"
 import { fetch as undiciFetch } from "undici"
 import {
   dispatcherFor,
@@ -176,5 +181,179 @@ test("the gateway reuses one upstream TCP connection across sequential calls", a
     await gateway.close()
     hop.closeAllConnections()
     hop.close()
+  }
+})
+
+/** A stand-in next hop that accepts a call, drains its body, and stalls before sending any headers. */
+async function startStallingNextHop(): Promise<{
+  port: number
+  isReceived: () => boolean
+  isClosed: () => boolean
+  close: () => Promise<void>
+}> {
+  let received = false
+  let closed = false
+  const server: Server = createServer((req, res) => {
+    req.resume()
+    req.once("end", () => {
+      received = true
+    })
+    res.once("close", () => {
+      closed = true
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()))
+  const port = (server.address() as AddressInfo).port
+  return {
+    port,
+    isReceived: () => received,
+    isClosed: () => closed,
+    close: async () => {
+      server.closeAllConnections()
+      server.close()
+    },
+  }
+}
+
+/** Races `promise` against `limitMs`, failing loudly when shutdown stalls. */
+async function mustFinishWithin(promise: Promise<void>, limitMs: number, what: string): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`${what} hung past ${limitMs}ms`)), limitMs)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+test("server.close() aborts an upstream POST waiting for its first byte instead of hanging", async () => {
+  const hop = await startStallingNextHop()
+  const gateway = await gatewayInFrontOf(hop, 30)
+  const caller = httpRequest({
+    host: "127.0.0.1",
+    port: gateway.port,
+    path: "/v1/messages",
+    method: "POST",
+    headers: { "content-type": "application/json" },
+  })
+  caller.on("error", () => {})
+  caller.end(JSON.stringify({ model: "m", messages: [] }))
+  try {
+    await waitUntil(() => hop.isReceived(), "the stalling upstream call")
+    await mustFinishWithin(gateway.close(), 2000, "gateway.close()")
+    await waitUntil(() => hop.isClosed(), "upstream abort on gateway close")
+  } finally {
+    caller.destroy()
+    await hop.close()
+  }
+})
+
+test("caller hangup before the first byte aborts the in-flight upstream call", async () => {
+  const hop = await startStallingNextHop()
+  const gateway = await gatewayInFrontOf(hop, 30)
+  const caller = httpRequest({
+    host: "127.0.0.1",
+    port: gateway.port,
+    path: "/v1/messages",
+    method: "POST",
+    headers: { "content-type": "application/json" },
+  })
+  caller.on("error", () => {})
+  caller.end(JSON.stringify({ model: "m", messages: [] }))
+  try {
+    await waitUntil(() => hop.isReceived(), "the stalling upstream call")
+    caller.destroy()
+    await waitUntil(() => hop.isClosed(), "upstream abort on caller disconnect")
+    const health = await fetch(`http://127.0.0.1:${gateway.port}/health`)
+    assert.equal(health.status, 200)
+  } finally {
+    caller.destroy()
+    await gateway.close()
+    await hop.close()
+  }
+})
+
+test("server.close() aborts a stalling GET /v1/models upstream call instead of hanging", async () => {
+  const hop = await startStallingNextHop()
+  const gateway = await gatewayInFrontOf(hop, 30)
+  const caller = httpRequest({
+    host: "127.0.0.1",
+    port: gateway.port,
+    path: "/v1/models",
+    method: "GET",
+  })
+  caller.on("error", () => {})
+  caller.end()
+  try {
+    await waitUntil(() => hop.isReceived(), "the stalling GET /v1/models call")
+    await mustFinishWithin(gateway.close(), 2000, "gateway.close() on GET /v1/models")
+    await waitUntil(() => hop.isClosed(), "upstream abort on GET /v1/models close")
+  } finally {
+    caller.destroy()
+    await hop.close()
+  }
+})
+
+test("squirrelevant serve exits 0 promptly on SIGTERM while an upstream call stalls before first byte", async () => {
+  const hop = await startStallingNextHop()
+  const workDir = mkdtempSync(join(tmpdir(), "squirrelevant-sigterm-stall-"))
+  const configPath = join(workDir, "config.json")
+  const cliEntry = resolve(dirname(fileURLToPath(import.meta.url)), "../src/cli.js")
+  writeFileSync(
+    configPath,
+    JSON.stringify(
+      buildConfig({
+        port: 0,
+        timeoutSeconds: 30,
+        nextHops: {
+          "/v1/chat/completions": `http://127.0.0.1:${hop.port}`,
+          "/v1/messages": `http://127.0.0.1:${hop.port}`,
+        },
+      }),
+    ),
+    "utf8",
+  )
+  const child = spawn(process.execPath, [cliEntry, "serve", "--config", configPath], {
+    env: { ...process.env, CMON_LOG_DIR: workDir },
+  })
+  let output = ""
+  child.stdout.on("data", (chunk: Buffer) => {
+    output += chunk.toString("utf8")
+  })
+  let caller: ReturnType<typeof httpRequest> | undefined
+  try {
+    await waitUntil(() => /squirrelevant listens on 127\.0\.0\.1:(\d+)/.test(output), "serve listen line")
+    const port = Number(/squirrelevant listens on 127\.0\.0\.1:(\d+)/.exec(output)?.[1])
+    caller = httpRequest({
+      host: "127.0.0.1",
+      port,
+      path: "/v1/messages",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+    })
+    caller.on("error", () => {})
+    caller.end(JSON.stringify({ model: "m", messages: [] }))
+    await waitUntil(() => hop.isReceived(), "the stalling upstream call through serve")
+
+    let exitCode: number | null = null
+    const exited = new Promise<void>((resolveExit) => {
+      child.once("exit", (code) => {
+        exitCode = code
+        resolveExit()
+      })
+    })
+    child.kill("SIGTERM")
+    await mustFinishWithin(exited, 2000, "squirrelevant serve SIGTERM exit")
+    assert.equal(exitCode, 0)
+    await waitUntil(() => hop.isClosed(), "upstream abort on SIGTERM")
+  } finally {
+    caller?.destroy()
+    if (child.exitCode === null) child.kill("SIGKILL")
+    await hop.close()
+    rmSync(workDir, { recursive: true, force: true })
   }
 })

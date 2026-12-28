@@ -95,33 +95,12 @@ interface Area {
  */
 export function cutContext(input: CutInput): CutResult {
   const cutLines = new Set<number>()
+  const areaCutLines = new Set<number>()
   const notes: CutNote[] = []
   const recovered: RecoveredCut[] = []
   const units: CutUnit[] = []
   const areas = cutAreas(input.landmarks)
   const cutSections = sectionsCutByRule(input.sections, input.landmarks)
-
-  for (const section of cutSections) {
-    const lines = spanLines(section.startLine, section.endLine)
-    const note: CutNote = { before: section.startLine, text: sectionNote(section) }
-    const cut: RecoveredCut = {
-      ids: [section.id],
-      kind: "section",
-      startLine: section.startLine,
-      endLine: section.endLine,
-      summary: `${section.markKind} (${section.origin})`,
-    }
-    // Emit the section unit even when an enclosing area is eligible: while that area is held by
-    // the cache epoch, an already-committed section cut must stay applied so the prefix stays
-    // byte-identical (SRQ-SRT-011). Subsumption is resolved once the enclosing area is applied.
-    units.push({ key: unitKey(cut), note, recovered: cut, lines })
-    // A section inside an area that is cut is covered by the note of the area: a note that
-    // stands in the place of the area cannot stand in the place of the section as well.
-    if (liesInArea(section, areas)) continue
-    cutSpan(cutLines, section.startLine, section.endLine)
-    notes.push(note)
-    recovered.push(cut)
-  }
 
   for (const area of areas) {
     const kept = keptSections(area, input.sections, input.keepKinds, cutSections)
@@ -130,6 +109,7 @@ export function cutContext(input: CutInput): CutResult {
     for (let line = area.start.line + 1; line < area.end.line; line++) {
       if (insideAnySpan(line, kept) || insideAnySpan(line, straddling)) continue
       cutLines.add(line)
+      areaCutLines.add(line)
       lines.push(line)
     }
     // An area that holds nothing to cut gets no note: a note stands in the place of what is
@@ -146,6 +126,29 @@ export function cutContext(input: CutInput): CutResult {
     notes.push(note)
     recovered.push(cut)
     units.push({ key: unitKey(cut), note, recovered: cut, lines })
+  }
+
+  for (const section of cutSections) {
+    const lines = spanLines(section.startLine, section.endLine)
+    const note: CutNote = { before: section.startLine, text: sectionNote(section) }
+    const cut: RecoveredCut = {
+      ids: [section.id],
+      kind: "section",
+      startLine: section.startLine,
+      endLine: section.endLine,
+      summary: `${section.markKind} (${section.origin})`,
+    }
+    // Emit the section unit even when an enclosing area is eligible: while that area is held by
+    // the cache epoch, an already-committed section cut must stay applied so the prefix stays
+    // byte-identical (SRQ-SRT-011). Subsumption is resolved once the enclosing area is applied.
+    units.push({ key: unitKey(cut), note, recovered: cut, lines })
+    // A section actually removed by an enclosing area cut is covered by the note of that area
+    // (SRQ-SRT-002); a section skipped by the area (e.g. inside a kept or straddling outer
+    // section) must still be cut with its own section note.
+    if (lines.length > 0 && lines.every((line) => areaCutLines.has(line))) continue
+    cutSpan(cutLines, section.startLine, section.endLine)
+    notes.push(note)
+    recovered.push(cut)
   }
 
   return { cutLines, notes, recovered, units }
@@ -330,20 +333,17 @@ function insideAnySpan(line: number, spans: readonly ContextSection[]): boolean 
  * `section`) supersedes overlapping standalone `span` units (SRQ-SRT-011).
  */
 export function subsumptionMapOf(units: readonly CutUnit[]): Map<string, string[]> {
-  const areas = units.filter((unit) => unit.recovered.kind === "area")
-  const tier2 = units.filter(
-    (unit) => unit.recovered.kind === "area" || unit.recovered.kind === "section",
-  )
-  const tier2LineSets = tier2.map((unit) => ({ key: unit.key, lines: new Set(unit.lines) }))
+  const areaLineSets = units
+    .filter((unit) => unit.recovered.kind === "area")
+    .map((unit) => ({ key: unit.key, lines: new Set(unit.lines) }))
+  const tier2LineSets = units
+    .filter((unit) => unit.recovered.kind === "area" || unit.recovered.kind === "section")
+    .map((unit) => ({ key: unit.key, lines: new Set(unit.lines) }))
   const result = new Map<string, string[]>()
   for (const unit of units) {
     if (unit.recovered.kind === "section") {
-      const enclosing = areas
-        .filter(
-          (area) =>
-            unit.recovered.startLine >= area.recovered.startLine &&
-            unit.recovered.endLine <= area.recovered.endLine,
-        )
+      const enclosing = areaLineSets
+        .filter((area) => unit.lines.length > 0 && unit.lines.every((line) => area.lines.has(line)))
         .map((area) => area.key)
       if (enclosing.length > 0) result.set(unit.key, enclosing)
       continue

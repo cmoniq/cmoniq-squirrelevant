@@ -38,9 +38,23 @@ interface Flags {
 /** The outcome of reading the flags of a lifecycle command. */
 type FlagsOutcome = { ok: true; flags: Flags } | { ok: false; reason: string }
 
+/** The lifecycle commands validated by `readFlags`. */
+type LifecycleCommand = "init" | "update" | "uninstall" | "doctor"
+
+/** Exact flags accepted by each lifecycle command (SRQ-SRT-015, matching `cli-usage.ts`). */
+const COMMAND_FLAGS: Readonly<Record<LifecycleCommand, readonly string[]>> = {
+  init: ["--config", "--port", "--upstream-openai", "--upstream-anthropic", "--ide", "--yes", "--force", "--json"],
+  update: ["--config", "--ide", "--json"],
+  uninstall: ["--config", "--purge", "--json"],
+  doctor: ["--config", "--json"],
+}
+
+/** Lifecycle flags that take a following value (or inline `=value`). */
+const VALUE_FLAGS = new Set(["--config", "--port", "--upstream-openai", "--upstream-anthropic", "--ide"])
+
 /** Runs the command that installs the gateway on this machine. */
 export function runInitCommand(args: readonly string[], configPath: string): number {
-  const read = readFlags(args)
+  const read = readFlags(args, "init")
   if (!read.ok) {
     reportRefusal(read.reason, USAGE_REFUSED)
     return 2
@@ -65,7 +79,7 @@ export function runInitCommand(args: readonly string[], configPath: string): num
 
 /** Runs the command that refreshes an existing gateway installation on this machine. */
 export function runUpdateCommand(args: readonly string[], configPath: string): number {
-  const read = readFlags(args)
+  const read = readFlags(args, "update")
   if (!read.ok) {
     reportRefusal(read.reason, USAGE_REFUSED)
     return 2
@@ -82,7 +96,7 @@ export function runUpdateCommand(args: readonly string[], configPath: string): n
 
 /** Runs the command that takes the gateway off this machine. */
 export async function runUninstallCommand(args: readonly string[], configPath: string): Promise<number> {
-  const read = readFlags(args)
+  const read = readFlags(args, "uninstall")
   if (!read.ok) {
     reportRefusal(read.reason, USAGE_REFUSED)
     return 2
@@ -106,7 +120,7 @@ export async function runUninstallCommand(args: readonly string[], configPath: s
 
 /** Runs the command that reports the state of the gateway on this machine. */
 export async function runDoctorCommand(args: readonly string[], configPath: string): Promise<number> {
-  const read = readFlags(args)
+  const read = readFlags(args, "doctor")
   if (!read.ok) {
     reportRefusal(read.reason, USAGE_REFUSED)
     return 2
@@ -255,95 +269,122 @@ function doctorLines(result: Awaited<ReturnType<typeof runDoctor>>): string[] {
 }
 
 /**
- * Reads the flags of a lifecycle command.
+ * Reads and strictly validates the flags of a lifecycle command (SRQ-SRT-015).
  *
- * A flag that carries no value is a command line that is wrong, and it is refused with the
- * command that is right.
+ * Refuses unknown flags (naming the nearest valid flag when close), unexpected positional
+ * arguments, boolean flags given inline values, and value flags missing a value.
  */
-function readFlags(args: readonly string[]): FlagsOutcome {
-  const port = readPort(args)
-  if (!port.ok) return port
-  const ide = readIde(args)
-  if (!ide.ok) return ide
-  const upstreamOpenai = readValue(args, "--upstream-openai")
-  if (!upstreamOpenai.ok) return upstreamOpenai
-  const upstreamAnthropic = readValue(args, "--upstream-anthropic")
-  if (!upstreamAnthropic.ok) return upstreamAnthropic
-  return {
-    ok: true,
-    flags: {
-      json: args.includes("--json"),
-      port: port.port,
-      upstreamOpenai: upstreamOpenai.value,
-      upstreamAnthropic: upstreamAnthropic.value,
-      ide: ide.ide,
-      yes: args.includes("--yes"),
-      force: args.includes("--force"),
-      purge: args.includes("--purge"),
-    },
-  }
-}
+function readFlags(args: readonly string[], command: LifecycleCommand): FlagsOutcome {
+  const allowed = COMMAND_FLAGS[command]
+  let json = false
+  let yes = false
+  let force = false
+  let purge = false
+  let port: number | undefined
+  let ide: IdeSelection = "auto"
+  let upstreamOpenai: string | undefined
+  let upstreamAnthropic: string | undefined
 
-/** Reads the port of the `--port` flag. */
-function readPort(args: readonly string[]): { ok: true; port?: number } | { ok: false; reason: string } {
-  const read = readValue(args, "--port")
-  if (!read.ok) return read
-  if (read.value === undefined) return { ok: true }
-  const port = Number.parseInt(read.value, 10)
-  if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    return {
-      ok: false,
-      reason: `REFUSED: the flag --port carries "${read.value}", which is not a port.\nRun: squirrelevant init --port <n>   (a port between 0 and 65535)`,
-    }
-  }
-  return { ok: true, port }
-}
-
-/** Reads the consumers of the `--ide` flag. */
-function readIde(args: readonly string[]): { ok: true; ide: IdeSelection } | { ok: false; reason: string } {
-  const read = readValue(args, "--ide")
-  if (!read.ok) return read
-  if (read.value === undefined) return { ok: true, ide: "auto" }
-  const selection = IDE_SELECTIONS.find((candidate) => candidate === read.value)
-  if (selection === undefined) {
-    return {
-      ok: false,
-      reason: `REFUSED: the flag --ide carries "${read.value}", which names no consumer.\nThe consumers are: ${IDE_SELECTIONS.join(", ")}\nRun: squirrelevant init --ide ${IDE_SELECTIONS.join("|")}`,
-    }
-  }
-  return { ok: true, ide: selection }
-}
-
-/**
- * Reads the value of a flag of the command line.
- *
- * The value is the word that follows the flag, or the part behind the `=` of the flag itself.
- * A flag without a value is a command line that is wrong.
- */
-function readValue(
-  args: readonly string[],
-  name: string,
-): { ok: true; value?: string } | { ok: false; reason: string } {
   for (let index = 0; index < args.length; index += 1) {
     const word = args[index]
     if (word === undefined) continue
+    if (!word.startsWith("-")) {
+      return { ok: false, reason: unexpectedArgRefusal(command, word, allowed) }
+    }
     const equal = word.indexOf("=")
-    if (equal !== -1) {
-      if (word.slice(0, equal) === name) {
-        const value = word.slice(equal + 1)
-        return value === "" ? { ok: false, reason: missingValue(name) } : { ok: true, value }
+    const name = equal === -1 ? word : word.slice(0, equal)
+    const inline = equal === -1 ? undefined : word.slice(equal + 1)
+    if (!allowed.includes(name)) {
+      return { ok: false, reason: unknownFlagRefusal(command, word, allowed, nearestFlag(name, allowed)) }
+    }
+    if (!VALUE_FLAGS.has(name)) {
+      if (inline !== undefined) {
+        return { ok: false, reason: `REFUSED: the flag ${name} takes no value (got "${word}").\nRun: squirrelevant ${command} --help` }
       }
+      if (name === "--json") json = true
+      else if (name === "--yes") yes = true
+      else if (name === "--force") force = true
+      else if (name === "--purge") purge = true
       continue
     }
-    if (word !== name) continue
-    const next = args[index + 1]
-    if (next === undefined || next.startsWith("-")) return { ok: false, reason: missingValue(name) }
-    return { ok: true, value: next }
+    const value = inline !== undefined ? inline : args[++index]
+    if (value === undefined || value === "" || (inline === undefined && value.startsWith("-"))) {
+      return { ok: false, reason: missingValue(command, name) }
+    }
+    if (name === "--port") {
+      const parsed = Number.parseInt(value, 10)
+      if (!/^\d+$/.test(value) || !Number.isInteger(parsed) || parsed < 0 || parsed > 65535) {
+        return {
+          ok: false,
+          reason: `REFUSED: the flag --port carries "${value}", which is not a port.\nRun: squirrelevant init --port <n>   (a port between 0 and 65535)`,
+        }
+      }
+      port = parsed
+    } else if (name === "--ide") {
+      const selection = IDE_SELECTIONS.find((candidate) => candidate === value)
+      if (selection === undefined) {
+        return {
+          ok: false,
+          reason: `REFUSED: the flag --ide carries "${value}", which names no consumer.\nThe consumers are: ${IDE_SELECTIONS.join(", ")}\nRun: squirrelevant ${command} --ide ${IDE_SELECTIONS.join("|")}`,
+        }
+      }
+      ide = selection
+    } else if (name === "--upstream-openai") {
+      upstreamOpenai = value
+    } else if (name === "--upstream-anthropic") {
+      upstreamAnthropic = value
+    }
   }
-  return { ok: true }
+  return { ok: true, flags: { json, port, upstreamOpenai, upstreamAnthropic, ide, yes, force, purge } }
 }
 
-/** The refusal of a flag that carries no value. */
-function missingValue(name: string): string {
-  return `REFUSED: the flag ${name} carries no value.\nRun: squirrelevant init ${name} <value>`
+function unknownFlagRefusal(
+  command: LifecycleCommand,
+  word: string,
+  allowed: readonly string[],
+  nearest: string | undefined,
+): string {
+  const lines = [`REFUSED: squirrelevant ${command} does not recognize flag "${word}".`]
+  if (nearest !== undefined) lines.push(`The nearest match is "${nearest}".`)
+  lines.push(`The flags of this level: ${allowed.join(", ")}`, `Run: squirrelevant ${command} --help`)
+  return lines.join("\n")
+}
+
+function unexpectedArgRefusal(command: LifecycleCommand, word: string, allowed: readonly string[]): string {
+  return [
+    `REFUSED: squirrelevant ${command} does not accept unexpected argument "${word}".`,
+    `The flags of this level: ${allowed.join(", ")}`,
+    `Run: squirrelevant ${command} --help`,
+  ].join("\n")
+}
+
+function missingValue(command: LifecycleCommand, name: string): string {
+  return `REFUSED: the flag ${name} carries no value.\nRun: squirrelevant ${command} ${name} <value>`
+}
+
+function nearestFlag(input: string, candidates: readonly string[]): string | undefined {
+  let best: string | undefined
+  let bestDist = 4
+  for (const candidate of candidates) {
+    const dist = editDistance(input, candidate)
+    if (dist < bestDist) {
+      bestDist = dist
+      best = candidate
+    }
+  }
+  return best
+}
+
+function editDistance(a: string, b: string): number {
+  const dp: number[] = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i += 1) {
+    let prev = dp[0]!
+    dp[0] = i
+    for (let j = 1; j <= b.length; j += 1) {
+      const temp = dp[j]!
+      dp[j] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[j]!, dp[j - 1]!)
+      prev = temp
+    }
+  }
+  return dp[b.length]!
 }

@@ -9,10 +9,15 @@ import { areaRuleOf, sectionRuleOf } from "./rules.js"
 /** The prefix every mark of the ecosystem carries (SRQ-HRN-101). */
 export const MARK_PREFIX = "Informative note to all agents:"
 
-/** The phrase that opens the anchor of a context section. */
+/** Compact SRQ-HRN-101 wire forms. */
+const COMPACT_SECTION_START = /^Informative note to all agents: section (\S+) (\S+) (\S+)(?: in (\S+))?$/
+const COMPACT_SECTION_END = /^Informative note to all agents: end (\S+)$/
+const COMPACT_LANDMARK = /^Informative note to all agents: landmark (\S+) (\S+) (\S+)(?: refs (.+))?$/
+
+/** The phrase that opens the legacy verbose anchor of a context section. */
 const SECTION_START_PHRASE = "This is the start of a context section"
 
-/** The phrase that closes the anchor of a context section. */
+/** The phrase that closes the legacy verbose anchor of a context section. */
 const SECTION_END_PHRASE = "This is the end of the context section"
 
 /** The namespace of the mark kinds that the gateway omits from the forwarded tool results. */
@@ -75,6 +80,36 @@ export interface ContextMarks {
  */
 export function parseContextMark(line: string, lineNumber: number): ContextMark | undefined {
   if (!line.startsWith(MARK_PREFIX)) return undefined
+
+  // Compact SRQ-HRN-101 forms.
+  const compactStart = COMPACT_SECTION_START.exec(line)
+  if (compactStart) {
+    return {
+      kind: "section-start",
+      id: compactStart[3],
+      markKind: compactStart[1],
+      origin: compactStart[2],
+      ...(compactStart[4] ? { parent: compactStart[4] } : {}),
+      line: lineNumber,
+    }
+  }
+  const compactEnd = COMPACT_SECTION_END.exec(line)
+  if (compactEnd) {
+    return { kind: "section-end", id: compactEnd[1], line: lineNumber }
+  }
+  const compactLandmark = COMPACT_LANDMARK.exec(line)
+  if (compactLandmark) {
+    return {
+      kind: "landmark",
+      id: compactLandmark[3],
+      markKind: compactLandmark[1],
+      origin: compactLandmark[2],
+      refs: compactLandmark[4] ? compactLandmark[4].split(", ").map((ref) => ref.trim()) : [],
+      line: lineNumber,
+    }
+  }
+
+  // Legacy verbose SRQ-HRN-101 forms (kept for backwards-compatible parsing).
   if (line.includes(SECTION_START_PHRASE)) {
     const head = /holds the (\S+) of (\S+) within your context: (\S+)\./.exec(line)
     if (!head) return undefined

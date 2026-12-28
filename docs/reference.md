@@ -66,6 +66,38 @@ squirrelevant version                                                  print ver
 | `1` | Configuration refused, recall ID not found, doctor check failed, or startup failure |
 | `2` | Unknown command, unknown flag, or invalid CLI arguments |
 
+### Doctor Report (`SRQ-SRT-015`, `SRQ-SRT-018`)
+
+`squirrelevant doctor` looks at the machine and answers with the code `0` when every check passed and with the code `1` when a check failed. Every check names what it looked at and what it found, and every failed check names the exact command that makes the machine whole again:
+
+| Check | What it looks at | The way out of a failure |
+| :--- | :--- | :--- |
+| `configuration` | The configuration file is valid and names the port of the gateway | `squirrelevant init --yes --config <path>` |
+| `gateway` | Something answers on the loopback address of the gateway | `squirrelevant serve --config <path>` |
+| `self loop` | No upstream of the configuration is the loopback address of the gateway | `squirrelevant init --yes --force` (`squirrelevant init --yes --config <path>` when the configuration is not valid) |
+| `recall store` | The store of the recall can be written | `mkdir -p <path>` |
+| `ide routing` | Every consumer of the machine carries the address of the gateway | `squirrelevant init --yes --force` |
+| `tools registry` | The registry of the Cmoniq tools holds the entry of the gateway | `squirrelevant init --yes` |
+| `ide hooks` | `tools.squirrelevant.ideHooks` is registered and the shared `ide-adapter` plugin slot is installed | `squirrelevant update` |
+| `skills` | The installed squirrelevant skills are up to date with the bundled ones | `squirrelevant update` |
+
+The way out belongs to the failed checks only: a check that passed names none. Without `--json` the report is one line per check (`ok  <name>: <detail>` or `FAIL <name>: <detail> (<way out>)`); with `--json` it is one document on `stdout`:
+
+```json
+{
+  "command": "doctor",
+  "ok": false,
+  "configPath": "~/.config/squirrelevant/config.json",
+  "telemetry": { "dailyPulse": false, "checkIns": true },
+  "checks": [
+    { "name": "configuration", "ok": true, "detail": "the configuration ~/.config/squirrelevant/config.json is valid: the gateway would serve on 127.0.0.1:8792" },
+    { "name": "gateway", "ok": false, "detail": "nothing answers on http://127.0.0.1:8792", "remediation": "squirrelevant serve --config ~/.config/squirrelevant/config.json" }
+  ]
+}
+```
+
+The `telemetry` field carries the state of the optional anonymous telemetry, read live from the registry of the Cmoniq tools: `dailyPulse` tells whether the daily pulse is opted in, and `checkIns` tells whether the local check-in prompts are on (`true` unless they are turned off).
+
 ---
 
 ## Configuration File
@@ -219,6 +251,13 @@ Optional per-route `cache.routes.<route>.pressure` (or global `cache.pressure`) 
 
 `squirrelevant init` and `update` register `createSquirrelevantTool` under `tools.squirrelevant.ideHooks` in `~/.config/cmoniq/cmoniq-tools.json` and install the shared `@cmoniq/cmoniq-ide-adapter` plugin slot for detected IDEs; `squirrelevant uninstall` removes the shared slot only when no other registered tool declares `ideHooks`.
 
+The IDE hook of the gateway (`createSquirrelevantTool()`) keeps the recall pointers alive across a compaction of the IDE, and it never blocks the IDE:
+
+- On `compaction.before` it reads `GET /sessions/<id>` from the loopback gateway with a bounded fail-open timeout (`DEFAULT_HOOK_TIMEOUT_MS`, 200 ms). An unreachable gateway, a refused answer, or a payload it does not know yields no action at all.
+- It injects one `inform-compaction` instruction only when the session carries active recall pointers; a session without them is left alone.
+- The instruction lists the capped, live-verified `squirrelevant recall <id>` pointers and tells the summarizer to keep only those and to drop the stale older ones.
+- On `compaction.after` it sends `POST /sessions/<id>/reset`, so the epoch of the session starts again.
+
 ---
 
 ## Recall Store
@@ -241,7 +280,18 @@ squirrelevant logs through `@cmoniq/cmoniq-logging`. Console output prints warni
 
 Every forwarded or refused request emits one summary event (`squirrelevant.call.answered`, `squirrelevant.call.refused`, or `squirrelevant.call.failed`) carrying:
 
-`path`, `next_hop`, `switched`, `session` (from `x-opencode-session-id` when present), `bytes_in`, `bytes_out`, `cuts`, `cuts_deferred`, `epoch_flushed`, `tokens_in`, `tokens_out`, `cache_read_tokens`, `cache_write_tokens`, `status`, `duration_ms`.
+`path`, `next_hop`, `switched`, `session` (the session of the call, see below), `bytes_in`, `bytes_out`, `cuts`, `cuts_deferred`, `epoch_flushed`, `tokens_in`, `tokens_out`, `cache_read_tokens`, `cache_write_tokens`, `status`, `duration_ms`.
+
+### Session Identifier of a Call (`SRQ-SRT-010`)
+
+The `session` field is the session the call belongs to. OpenCode names it in its header `x-opencode-session-id`; a caller that names none (Claude Code and every other client of the two protocols) gets a **deterministic hashed** identifier from `fallbackSessionKey()`:
+
+- The hash is SHA-256 over the caller scope (when there is one), the system text and the first message of the user; the identifier keeps the first 16 hex digits of the digest, so it reads `ses_<16hex>`.
+- The caller scope is the header `x-claude-code-session-id`, or `metadata.session_id`, or the session id inside `metadata.user_id`. It keeps the side-calls of one prompt apart from the call itself.
+- The system text is the top-level `system` field plus the leading `system`/`developer` messages. The volatile `x-anthropic-billing-header:` lines are stripped before the hash, and a `system` message in the middle of the conversation never splits the session.
+- A call that carries no system text, no first user message and no caller scope has no session at all (`session` is `null`).
+
+The identifier is a hash and not the text itself: the archive of the run holds the session of a call and never its prompt.
 
 <details>
 <summary><strong>All operational &amp; lifecycle event names</strong> (28 events)</summary>
@@ -279,10 +329,18 @@ npm test
 <details>
 <summary><strong>Exported symbols from <code>@cmoniq/cmoniq-squirrelevant</code></strong> (click to expand)</summary>
 
-- **Context & marks:** `applyContextControl`, `MARK_PREFIX`, `isTerraformKind`, `parseContextMark`, `resolveContextMarks`, `terraformLines`, `AREA_RULES`, `RIZZSTRUCTIONS_TERRAFORM_KIND`, `SECTION_RULES`, `areaRuleOf`, `sectionRuleOf`, `holdsCondition`, `cutContext`, `areaNote`, `sectionNote`
-- **Cache epochs & config:** `DEFAULT_CACHE_KNOBS`, `readCacheConfig`, `resolveCacheKnobs`, `DEFAULT_DEEP_STANDALONE_CONFIG`, `readPressureConfig`, `resolvePressureThresholds`, `mergeDeepStandalone`, `agedAssistantCuts`, `assistantRecallId`, `CacheEpochs`, `controlCall`
-- **Standalone rules:** `DEFAULT_STANDALONE_CONFIG`, `readStandaloneConfig`, `standaloneCuts`
-- **Gateway, recall & telemetry:** `SquirrelevantServer`, `RecallStore`, `ConfigHolder`, `loadConfig`, `parseConfig`, `callNextHop`, `dispatcherFor`, `NextHopPool`, `resolveSessionKey`, `callerSessionScopeOf`, `createUsageTap`, `extractUsageFromPayload`, `isSquirrelevantRuntimeEnabled`, `clearRuntimeToggleCache`, `SESSIONS_PATH`, `handleSessionsRequest`, `selectActiveRecalls`, `DEFAULT_COMPACTION_CONFIG`, `readCompactionConfig`, `createSquirrelevantTool`, `buildCompactionRecallDirective`, `VERSION`
+The values below are the runtime exports of the package (`src/index.ts`); the types are declared in the declarations of the package itself.
+
+- **Context & marks:** `applyContextControl`, `MARK_PREFIX`, `isTerraformKind`, `parseContextMark`, `resolveContextMarks`, `terraformLines`, `AREA_RULES`, `RIZZSTRUCTIONS_TERRAFORM_KIND`, `SECTION_RULES`, `areaRuleOf`, `holdsCondition`, `sectionRuleOf`, `areaNote`, `cutContext`, `sectionNote`
+- **Cache & pressure knobs:** `DEFAULT_CACHE_KNOBS`, `readCacheConfig`, `resolveCacheKnobs`, `DEFAULT_AGED_ASSISTANT_MIN_AGE_TURNS`, `DEFAULT_AGED_ASSISTANT_MIN_BYTES`, `DEFAULT_AGED_ASSISTANT_PREVIEW_CHARS`, `DEFAULT_DEEP_BULKY_MIN_AGE_TURNS`, `DEFAULT_DEEP_BULKY_MIN_BYTES`, `DEFAULT_DEEP_STANDALONE_CONFIG`, `DEFAULT_ESTIMATED_BYTES_PER_TOKEN`, `mergeDeepStandalone`, `readPressureConfig`, `resolvePressureThresholds`, `ASSISTANT_RECALL_PREFIX`, `agedAssistantCuts`, `assistantRecallId`
+- **Standalone & compaction knobs:** `DEFAULT_STANDALONE_CONFIG`, `readStandaloneConfig`, `standaloneCuts`, `DEFAULT_COMPACTION_CONFIG`, `DEFAULT_MAX_PRESERVED_RECALL_IDS`, `readCompactionConfig`
+- **Epochs, control & recall store:** `CacheEpochs`, `DEFAULT_MAX_TRACKED_SESSIONS`, `DEFAULT_SESSION_IDLE_MS`, `controlCall`, `RecallStore`
+- **CLI levels:** `asksForUsage`, `findLevel`, `levelUsage`, `resolveLevel`, `unknownFlagOf`, `unknownWordRefusal`, `valuesOf`
+- **Configuration & paths:** `CHAT_COMPLETIONS_PATH`, `ConfigHolder`, `DEFAULT_CONFIG_PATH`, `DEFAULT_RETENTION_SECONDS`, `DEFAULT_STORE_PATH`, `DEFAULT_TIMEOUT_SECONDS`, `MESSAGES_PATH`, `PROTOCOL_PATHS`, `isProtocolPath`, `loadConfig`, `parseConfig`
+- **Gateway, routes & runtime:** `answerHeaders`, `callNextHop`, `dispatcherFor`, `headersForNextHop`, `NextHopPool`, `CALL_FIELDS`, `HEALTH_PATH`, `MAX_BODY_BYTES`, `RECALL_PATH`, `SquirrelevantServer`, `isSquirrelevantRuntimeEnabled`, `clearRuntimeToggleCache`
+- **Session keys & session API:** `SESSIONS_PATH`, `handleSessionsRequest`, `selectActiveRecalls`, `CLAUDE_SESSION_HEADER`, `SESSION_HEADER`, `callerSessionScopeOf`, `fallbackSessionKey`, `headerSessionOf`, `resolveSessionKey`
+- **IDE hook:** `DEFAULT_HOOK_TIMEOUT_MS`, `SQUIRRELEVANT_TOOL_ORDER`, `buildCompactionAdvisoryMessage`, `buildCompactionRecallDirective`, `createSquirrelevantTool`, `resolveGatewayUrl`
+- **Usage tap & version:** `EMPTY_TOKEN_USAGE`, `createUsageTap`, `extractUsageFromPayload`, `VERSION`
 
 </details>
 

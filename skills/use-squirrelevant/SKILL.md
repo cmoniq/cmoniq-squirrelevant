@@ -31,6 +31,10 @@ squirrelevant feedback [--rating 1-5] [--category <cat>] [--summary <text>] [--o
 - **`uninstall`**: restores prior IDE upstream URLs from `upstream-backup.json` (deleting keys that were absent before install), removes installed skills and rizzplays, unregisters `squirrelevant` from `cmoniq-tools.json`, removes shared IDE plugin slots only when no other registered tool declares `ideHooks`, and keeps `config.json` unless `--purge` is passed (which also deletes `config.json`, the local recall store, and `installId` when removing the last registered Cmoniq tool).
 - **`telemetry` / `feedback`**: inspect, preview, toggle, or rotate opt-in anonymous telemetry (`dailyPulse` defaults to off) and preview (`--dry-run` default) or send (`--send`) redacted voluntary product feedback.
 
+> [!WARNING]
+>
+> **Verify IDE routing and session scope before mutating squirrelevant**: squirrelevant init --yes and uninstall rewrite IDE baseURL routing, and POST /sessions/<id>/reset drops cached session state; preview first, omit --purge unless requested, and verify with squirrelevant doctor --json.
+
 ## Runtime, validation, and recall
 
 ```bash

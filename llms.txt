@@ -1,15 +1,19 @@
+<!-- generated: public-kit.llms-header -->
 # squirrelevant (@cmoniq/cmoniq-squirrelevant)
 
 > Long agent sessions stay lean and cache-friendly — and nothing that is cut is ever lost.
 
-Cache-aware context pruning proxy for AI coding agents (OpenAI-compatible and Anthropic APIs), running on 127.0.0.1. Enters transparent byte-for-byte passthrough whenever `config.switch` is `false`, `CMONIQ_DISABLED=1`, or `cmoniq-tools.json` disables Cmoniq globally or `tools.squirrelevant`.
+Cache-aware context pruning proxy.
 
 ## Entry points
-- [README](README.md): Overview, the claim, gateway routes (`/v1/chat/completions`, `/v1/messages`, `/recall/<id>`, `/sessions/<id>`, `/health`) and companion tools.
-- [Quickstart guide](docs/quickstart.md): 5-minute install, copy-paste agent setup prompt, tuning recipe, OpenCode cheaper-model compaction setup, recall, and clean uninstall.
-- [Technical reference](docs/reference.md): Complete CLI flags, exit codes, JSON schema (including `pressure` and `compaction`), cache-epoch math, loopback session API, structured log events, systemd unit, and TypeScript API.
+- [README](README.md): Overview, highlights, quick start, and companions.
+- [Quickstart guide](docs/quickstart.md): 5-minute install, copy-paste agent setup prompt, tuning recipe, recall, and clean uninstall
+- [Technical reference](docs/reference.md): Complete CLI flags, exit codes, JSON schema, cache-epoch math, structured log events, systemd unit, and TypeScript API
+<!-- /generated -->
 - [Install skill](skills/install-squirrelevant/SKILL.md): Self-contained bootstrap procedure for install, `init`, `doctor`, `update`, and `uninstall`.
 - [Architecture diagram spec](assets/architecture.json): Machine-readable flow topology (coding agent, loopback proxy stages, model providers, local recall store).
+
+Enters transparent byte-for-byte passthrough whenever `config.switch` is `false`, `CMONIQ_DISABLED=1`, or `cmoniq-tools.json` disables Cmoniq globally or `tools.squirrelevant`.
 
 ## Agent CLI commands
 - `squirrelevant init --yes --json`: Chain existing IDE upstreams through the local proxy with a reversible backup, register IDE hooks and shared plugin slots, install bundled skills, and turn cuts on.
@@ -21,6 +25,8 @@ Cache-aware context pruning proxy for AI coding agents (OpenAI-compatible and An
 - `squirrelevant telemetry [status|preview|enable|mute|disable|reset-id] [--json]`: Inspect, preview, or toggle optional anonymous telemetry.
 - `squirrelevant feedback [--rating 1-5] [--category <cat>] [--summary <text>] [--origin human|agent_assisted] [--dry-run|--send] [--json]`: Preview or send redacted voluntary product feedback.
 
+<!-- generated: public-kit.llms-companions -->
 ## Works with
 - [rizzstructions](https://github.com/cmoniq/cmoniq-rizzstructions): Re-injected skills, reminders and handbooks never pile up: only the newest copy of each stays in context.
 - [rattorney](https://github.com/cmoniq/cmoniq-rattorney): Re-read task records drop out: only the latest view of each task stays in context.
+<!-- /generated -->

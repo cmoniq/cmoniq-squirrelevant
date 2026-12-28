@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { realpathSync } from "node:fs"
+import { pathToFileURL } from "node:url"
 import { ConfigHolder, DEFAULT_CONFIG_PATH, loadConfig, type SquirrelevantConfig } from "./config.js"
 import {
   asksForUsage,
@@ -68,6 +70,14 @@ async function run(argv: string[]): Promise<number> {
     return 0
   }
   if (resolved.path.length === 0 && (rest.includes("--version") || rest.includes("-V"))) {
+    if (rest.length > 1) {
+      const extra = rest.find((word) => word !== "--version" && word !== "-V") ?? rest[1]
+      reportRefusal(
+        `REFUSED: "--version" does not accept extra arguments ("${extra}").\nRun: squirrelevant --version`,
+        "squirrelevant.flag.refused",
+      )
+      return 2
+    }
     printResult(VERSION)
     return 0
   }
@@ -216,11 +226,12 @@ async function serve(configPath: string, config: SquirrelevantConfig): Promise<n
   const stopped = new Promise<void>((resolve) => {
     const stop = () => {
       holder.stop()
-      // The archive of the run is closed with the gateway: the daemon writes its end line
-      // when it is asked to stop.
-      // A stop by signal is the normal end of the daemon: main returns 0, so the end line says 0.
-      closeLogger(0)
-      void server.close().then(resolve)
+      // Close the gateway before the run archive so aborted in-flight calls finish flushing
+      // and the daemon writes its end line with exit_code=0 right before exiting.
+      void server.close().finally(() => {
+        closeLogger(0)
+        resolve()
+      })
     }
     process.once("SIGINT", stop)
     process.once("SIGTERM", stop)
@@ -287,16 +298,32 @@ function missingConfigValueRefusal(command: string): string {
   ].join("\n")
 }
 
-main(process.argv.slice(2))
-  .then((code) => {
-    process.exitCode = code
-  })
-  .catch((reason: unknown) => {
-    const message = reason instanceof Error ? reason.message : String(reason)
-    reportRefusal(
-      startRefusal(message),
-      "squirrelevant.start.failed",
-      reason instanceof Error ? reason : undefined,
-    )
-    process.exitCode = 1
-  })
+export async function runCli(argv: string[]): Promise<number> {
+  return await main(argv)
+}
+
+function isDirectEntrypoint(): boolean {
+  const entry = process.argv[1]
+  if (!entry) return false
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href
+  } catch {
+    return false
+  }
+}
+
+if (isDirectEntrypoint()) {
+  main(process.argv.slice(2))
+    .then((code) => {
+      process.exitCode = code
+    })
+    .catch((reason: unknown) => {
+      const message = reason instanceof Error ? reason.message : String(reason)
+      reportRefusal(
+        startRefusal(message),
+        "squirrelevant.start.failed",
+        reason instanceof Error ? reason : undefined,
+      )
+      process.exitCode = 1
+    })
+}

@@ -19,11 +19,6 @@
         "priority": "normal",
         "triggers": [
           {
-            "tools": [
-              "squirrelevant"
-            ]
-          },
-          {
             "promptMatches": "\\bsquirrelevant\\b|recall\\s+tool-result:|cache-aware\\s+pruning|context\\s+pruning\\s+proxy"
           }
         ],
@@ -94,6 +89,7 @@
       "sections": [
         {
           "id": "bootstrap",
+          "heading": "Bootstrap",
           "slices": [
             {
               "file": "slices/install.md"
@@ -101,6 +97,34 @@
           ]
         }
       ]
+    }
+  ],
+  "conditionalInstructions": [
+    {
+      "id": "squirrelevant-before-mutating-commands",
+      "label": "Verify IDE routing and session scope before mutating squirrelevant",
+      "purpose": "Guards squirrelevant init --yes, uninstall, and session reset calls that rewrite IDE baseURL config or drop cached session pruning state.",
+      "on": [
+        "tool.before"
+      ],
+      "priority": "high",
+      "trigger": {
+        "when": {
+          "commandMatches": "\\bsquirrelevant\\s+(?:init\\b[^\\n]*--yes|uninstall\\b)|/sessions/[^\\s/]+/reset\\b"
+        },
+        "followUpAction": "Preview squirrelevant init before --yes, confirm IDE baseURL/routing scope before uninstall (omitting --purge unless requested), and verify the target session ID before POST /sessions/<id>/reset."
+      },
+      "until": "step-end",
+      "forms": {
+        "fullFile": "files/before-mutating-commands.md",
+        "brief": "squirrelevant init --yes and uninstall rewrite IDE baseURL routing, and POST /sessions/<id>/reset drops cached session state; preview first, omit --purge unless requested, and verify with squirrelevant doctor --json.",
+        "nudge": "Preview squirrelevant init/uninstall before mutating IDE routing, and confirm session ID before reset."
+      },
+      "standaloneFallback": {
+        "skill": "use-squirrelevant",
+        "section": "lifecycle-commands",
+        "callout": "warning"
+      }
     }
   ]
 }
