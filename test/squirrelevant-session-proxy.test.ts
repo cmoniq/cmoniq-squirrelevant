@@ -59,6 +59,9 @@ async function prepareMachine(t: TestContext) {
   t.after(async () => {
     for (const child of children) {
       if (child.exitCode !== null || child.signalCode !== null) continue
+      // startUnreachableProxy() unrefs the detached child; re-ref before awaiting exit
+      // so Node 22's node:test does not drain the event loop mid-teardown.
+      child.ref()
       const closed = new Promise((resolve) => child.once("exit", resolve))
       child.kill("SIGTERM")
       await closed

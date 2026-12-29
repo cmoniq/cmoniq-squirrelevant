@@ -28,9 +28,8 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${script_dir}/../../lib/service_unit_owner.sh"
-repo_root="$(cd "${script_dir}/../../.." && pwd)"
-tool_root="${repo_root}/08_devOps_projects/squirrelevant"
+source "${script_dir}/service_unit_owner.sh"
+tool_root="$(cd "${script_dir}/.." && pwd)"
 
 config_path="${HOME}/.config/squirrelevant/config.json"
 unit_name="squirrelevant"
