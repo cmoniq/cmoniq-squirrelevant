@@ -9,11 +9,13 @@
 import { existsSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import type { CmoniqIdeHook } from "@cmoniq/cmoniq-config"
+import { cmoniqToolsPath, readCmoniqToolsRegistry, type CmoniqIdeHook, type CmoniqToolsRegistry } from "@cmoniq/cmoniq-config"
 import {
+  detectEnabledIdes,
   detectInstalledIdes,
   inspectIdePlugins,
   installIdePlugin,
+  isIdeEnabledInRegistry,
   readRegisteredIdeHooks,
   uninstallIdePlugin,
   type AgenticIde,
@@ -85,7 +87,7 @@ export function removeUnusedSquirrelevantIdeSlots(
   if (remainingTools.length > 0) {
     return { slotsRemoved: [], slotFilesRemoved: [], slotsPreservedFor: remainingTools }
   }
-  const ides = slotIdesForSelection("auto", slotEnv)
+  const ides = slotIdesForSelection("auto", slotEnv, { includeDisabled: true })
   if (ides.length === 0) {
     return { slotsRemoved: [], slotFilesRemoved: [], slotsPreservedFor: [] }
   }
@@ -144,12 +146,31 @@ export function checkSquirrelevantIdeHooks(env: NodeJS.ProcessEnv = process.env)
   }
 }
 
-/** Maps squirrelevant's `--ide` selection onto `ide-adapter` slot targets, including detected consumers. */
-function slotIdesForSelection(selection: IdeSelection, env: NodeJS.ProcessEnv): readonly AgenticIde[] {
+/** Maps squirrelevant's `--ide` selection onto `ide-adapter` slot targets, honoring disabled IDEs. */
+function slotIdesForSelection(
+  selection: IdeSelection,
+  env: NodeJS.ProcessEnv,
+  options: { readonly includeDisabled?: boolean } = {},
+): readonly AgenticIde[] {
   if (selection === "none") return []
   if (selection === "claude-code" || selection === "opencode") return [selection]
-  const ides = new Set<AgenticIde>(detectInstalledIdes(env))
-  for (const route of detectRoutes("auto")) ides.add(route.consumer)
+  if (options.includeDisabled === true) {
+    const ides = new Set<AgenticIde>(detectInstalledIdes(env))
+    for (const route of detectRoutes("auto")) ides.add(route.consumer)
+    return [...ides]
+  }
+  const ides = new Set<AgenticIde>(detectEnabledIdes(env, TOOL_NAME))
+  let registry: CmoniqToolsRegistry | undefined
+  try {
+    registry = readCmoniqToolsRegistry(cmoniqToolsPath(env))
+  } catch {
+    registry = undefined
+  }
+  for (const route of detectRoutes("auto")) {
+    if (registry === undefined || isIdeEnabledInRegistry(registry, route.consumer, TOOL_NAME)) {
+      ides.add(route.consumer)
+    }
+  }
   return [...ides]
 }
 

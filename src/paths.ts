@@ -56,9 +56,9 @@ export function storePath(env: NodeJS.ProcessEnv = process.env): string {
   return join(xdgStateHome(env), "squirrelevant", "recall")
 }
 
-/** Expands a leading `~` or `~/` path against the active home root (`SQUIRRELEVANT_HOME` or `$HOME`). */
+/** Expands a leading `~`, `~/`, or `~\` path against the active home root (`SQUIRRELEVANT_HOME` or `$HOME`). */
 export function expandHomePath(value: string, env: NodeJS.ProcessEnv = process.env): string {
   if (value === "~") return machineRoot(env)
-  if (value.startsWith("~/")) return join(machineRoot(env), value.slice(2))
+  if (value.startsWith("~/") || value.startsWith("~\\")) return join(machineRoot(env), value.slice(2))
   return value
 }

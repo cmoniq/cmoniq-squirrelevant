@@ -7,6 +7,7 @@
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { connect } from "node:net"
+import { join } from "node:path"
 import { loadConfig } from "../config.js"
 import { storePath } from "../paths.js"
 import { detectRoutes } from "./consumers.js"
@@ -162,7 +163,7 @@ function checkSelfLoop(
 
 /** The check of the store of what the control cut: can the gateway write into it. */
 function checkRecallStore(path: string): DoctorCheck {
-  const probe = `${path}/.doctor-probe`
+  const probe = join(path, ".doctor-probe")
   try {
     mkdirSync(path, { recursive: true })
     writeFileSync(probe, "probe", "utf8")

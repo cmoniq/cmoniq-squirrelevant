@@ -6,6 +6,7 @@
  * remembered at all. A second run of the installation reads it and keeps it.
  */
 import { existsSync, readFileSync } from "node:fs"
+import { dirname, join, win32 } from "node:path"
 import { writeFileAtomic } from "./atomic-write.js"
 
 /** What the backup remembers of one way out of a consumer. */
@@ -41,11 +42,20 @@ export interface UpstreamBackup {
 /** The shape of the file of the backup. */
 export const BACKUP_VERSION = 1
 
+/** Filename of the upstream backup stored beside the configuration file. */
+export const BACKUP_FILENAME = "upstream-backup.json"
+
+/** Whether a path uses Windows backslash or drive-letter syntax (also detectable on POSIX). */
+function isWindowsPath(filePath: string): boolean {
+  return filePath.includes("\\") || /^[a-zA-Z]:/.test(filePath)
+}
+
 /** The file of the backup, beside the file of the configuration. */
 export function backupPathFor(configPath: string): string {
-  const slash = configPath.lastIndexOf("/")
-  const folder = slash > 0 ? configPath.slice(0, slash) : "."
-  return `${folder}/upstream-backup.json`
+  if (isWindowsPath(configPath)) {
+    return win32.join(win32.dirname(configPath), BACKUP_FILENAME)
+  }
+  return join(dirname(configPath), BACKUP_FILENAME)
 }
 
 /** Reads the backup of the upstream, when the machine holds one. */

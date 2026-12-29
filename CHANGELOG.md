@@ -2,6 +2,17 @@
 
 All notable changes to `@cmoniq/cmoniq-squirrelevant` are documented in this file.
 
+## 0.7.1 - 2026-12-29
+
+### Changed
+
+- Require `@cmoniq/cmoniq-config` `^0.10.0`, `@cmoniq/cmoniq-ide-adapter` `^0.16.0`, and `@cmoniq/cmoniq-rizzler` `^0.7.0` so the shared IDE plugin stays on `ide-adapter` 0.16.0 or later.
+
+### Fixed
+
+- Resolve backup and sibling filesystem paths cross-platform on Windows.
+- Honor disabled IDEs from `cmoniq-tools.json` when wiring IDE hooks.
+
 ## 0.7.0 - 2026-12-28
 
 ### Added

@@ -169,8 +169,7 @@ function purgeGatewayData(options: UninstallOptions): { readonly configRemoved: 
 
 /** The folder that holds the configuration of the gateway, made when it is not there. */
 export function configFolder(configPath: string): string {
-  const slash = configPath.lastIndexOf("/")
-  const folder = slash > 0 ? configPath.slice(0, slash) : "."
+  const folder = dirname(configPath)
   mkdirSync(folder, { recursive: true })
   return folder
 }
