@@ -321,6 +321,7 @@ export function writeAnswer(
     }
 
     const onError = (reason: unknown): void => {
+      if (settled) return
       const cause = asError(reason)
       if (isExpectedAbortError(cause)) {
         reportNote(
@@ -345,6 +346,11 @@ export function writeAnswer(
     tapStream.on("end", finish)
     response.on("close", () => {
       if (!settled && !response.writableEnded) {
+        reportNote(
+          "the stream from the next hop ended after an expected abort",
+          "squirrelevant.next_hop.stream_aborted",
+          { path, reason: "caller disconnected" },
+        )
         stream.destroy()
         tapStream.destroy()
       }
