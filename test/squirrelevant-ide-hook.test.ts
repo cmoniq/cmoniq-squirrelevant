@@ -135,7 +135,7 @@ test("TST-SRT-020: squirrelevant and peer rizzstructions hooks compose cleanly i
       order: 10,
       handle: (event) =>
         event.kind === "compaction.before"
-          ? [{ kind: "inform-compaction", text: "Keep active scopes: simon-workbench" }]
+          ? [{ kind: "inform-compaction", text: "Keep active scopes: my-workspace" }]
           : [],
     }
     const squirrelevantTool = createSquirrelevantTool({ gatewayUrl: `http://127.0.0.1:${port}` })
@@ -154,7 +154,7 @@ test("TST-SRT-020: squirrelevant and peer rizzstructions hooks compose cleanly i
     assert.equal(claudeResult.carried, 2)
     assert.equal(claudeResult.uncarried.length, 0)
     const claudeText = String(claudeResult.answer)
-    assert.match(claudeText, /Keep active scopes: simon-workbench/)
+    assert.match(claudeText, /Keep active scopes: my-workspace/)
     assert.match(claudeText, /squirrelevant recall /)
 
     // OpenCode pushes both blocks into compaction.system[].

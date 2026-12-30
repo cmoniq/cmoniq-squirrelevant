@@ -1,5 +1,12 @@
 import type { ServerResponse } from "node:http"
-import { callNextHop, type NextHopCall, type NextHopResult, type NextHopPool } from "./next-hop.js"
+import {
+  CALLER_DISCONNECTED_REASON,
+  callNextHop,
+  GATEWAY_SHUTTING_DOWN_REASON,
+  type NextHopCall,
+  type NextHopPool,
+  type NextHopResult,
+} from "./next-hop.js"
 
 /**
  * Ties one upstream call's abort signal to both gateway shutdown and premature caller disconnect.
@@ -12,9 +19,9 @@ export function bindCallAbort(
   shutdown: AbortSignal,
 ): { readonly signal: AbortSignal; readonly detach: () => void } {
   const controller = new AbortController()
-  const onShutdown = () => controller.abort(shutdown.reason ?? new Error("gateway shutting down"))
+  const onShutdown = () => controller.abort(shutdown.reason ?? new Error(GATEWAY_SHUTTING_DOWN_REASON))
   const onResponseClose = () => {
-    if (!response.writableEnded) controller.abort(new Error("caller disconnected"))
+    if (!response.writableEnded) controller.abort(new Error(CALLER_DISCONNECTED_REASON))
   }
   if (shutdown.aborted) {
     onShutdown()

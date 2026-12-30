@@ -4,7 +4,21 @@ import type { ReadableStream as NodeReadableStream } from "node:stream/web"
 import { Agent, fetch as undiciFetch } from "undici"
 import { outgoingHeaders } from "@cmoniq/cmoniq-logging"
 import { getLogger } from "./logging/logger.js"
-import { reportWarning } from "./logging/output.js"
+import { reportNote, reportWarning } from "./logging/output.js"
+
+/** Abort reason when the caller hangs up before the response finishes. */
+export const CALLER_DISCONNECTED_REASON = "caller disconnected"
+
+/** Abort reason when the gateway closes while upstream calls are still active. */
+export const GATEWAY_SHUTTING_DOWN_REASON = "gateway shutting down"
+
+/** Whether an error represents an expected local abort rather than an upstream failure. */
+export function isExpectedAbortError(cause: unknown): boolean {
+  return (
+    cause instanceof Error &&
+    (cause.message === CALLER_DISCONNECTED_REASON || cause.message === GATEWAY_SHUTTING_DOWN_REASON)
+  )
+}
 import { createUpstreamErrorTap } from "./upstream-error.js"
 import { createUsageTap, EMPTY_TOKEN_USAGE, type TokenUsage } from "./usage-tap.js"
 
@@ -308,12 +322,20 @@ export function writeAnswer(
 
     const onError = (reason: unknown): void => {
       const cause = asError(reason)
-      reportWarning(
-        "the stream from the next hop broke before the answer ended",
-        "squirrelevant.next_hop.stream_failed",
-        cause,
-        { path },
-      )
+      if (isExpectedAbortError(cause)) {
+        reportNote(
+          "the stream from the next hop ended after an expected abort",
+          "squirrelevant.next_hop.stream_aborted",
+          { path, reason: cause.message },
+        )
+      } else {
+        reportWarning(
+          "the stream from the next hop broke before the answer ended",
+          "squirrelevant.next_hop.stream_failed",
+          cause,
+          { path },
+        )
+      }
       response.destroy()
       finish()
     }

@@ -14,7 +14,7 @@ of every model call on the developer's machine. Simon approved and reviewed thes
 The state column records progress on each requirement.
 
 The terms of the context (context, context section, context anchor, landmark, context area, origin, context
-specification) are in the [system requirements of simon-workbench](../../../../.specify/system-requirements/harness.md).
+specification) are in the [harness system requirements](../../../../.specify/system-requirements/harness.md).
 
 ## Terms
 

@@ -306,9 +306,9 @@ The `session` field is the session the call belongs to. OpenCode names it in its
 The identifier is a hash and not the text itself: the archive of the run holds the session of a call and never its prompt.
 
 <details>
-<summary><strong>All operational &amp; lifecycle event names</strong> (28 events)</summary>
+<summary><strong>All operational &amp; lifecycle event names</strong> (30 events)</summary>
 
-`squirrelevant.serve.started`, `squirrelevant.start.failed`, `squirrelevant.config.reloaded`, `squirrelevant.config.ignored`, `squirrelevant.config.refused`, `squirrelevant.tools_registry.ignored`, `squirrelevant.context.failed`, `squirrelevant.epoch.flushed`, `squirrelevant.epoch.reset`, `squirrelevant.session.reset`, `squirrelevant.session.not_found`, `squirrelevant.session.refused`, `squirrelevant.call.upstream_bad_request`, `squirrelevant.models.answered`, `squirrelevant.models.not_found`, `squirrelevant.models.failed`, `squirrelevant.next_hop.stream_failed`, `squirrelevant.recall.refused`, `squirrelevant.recall.swept`, `squirrelevant.recall.sweep_failed`, `squirrelevant.health.refused`, `squirrelevant.command.refused`, `squirrelevant.flag.refused`, `squirrelevant.lifecycle.refused`, `squirrelevant.lifecycle.usage.refused`, `squirrelevant.telemetry.refused`, `squirrelevant.feedback.refused`, `squirrelevant.word.refused`.
+`squirrelevant.serve.started`, `squirrelevant.start.failed`, `squirrelevant.config.reloaded`, `squirrelevant.config.ignored`, `squirrelevant.config.refused`, `squirrelevant.tools_registry.ignored`, `squirrelevant.context.failed`, `squirrelevant.epoch.flushed`, `squirrelevant.epoch.reset`, `squirrelevant.session.reset`, `squirrelevant.session.not_found`, `squirrelevant.session.refused`, `squirrelevant.call.upstream_bad_request`, `squirrelevant.models.answered`, `squirrelevant.models.not_found`, `squirrelevant.models.aborted`, `squirrelevant.models.failed`, `squirrelevant.next_hop.stream_aborted`, `squirrelevant.next_hop.stream_failed`, `squirrelevant.recall.refused`, `squirrelevant.recall.swept`, `squirrelevant.recall.sweep_failed`, `squirrelevant.health.refused`, `squirrelevant.command.refused`, `squirrelevant.flag.refused`, `squirrelevant.lifecycle.refused`, `squirrelevant.lifecycle.usage.refused`, `squirrelevant.telemetry.refused`, `squirrelevant.feedback.refused`, `squirrelevant.word.refused`.
 
 </details>
 

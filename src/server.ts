@@ -2,13 +2,19 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net"
 import { withRequestContext, type OutcomeLine } from "@cmoniq/cmoniq-logging"
 import { resolveCacheKnobs } from "./cache-config.js"
-import { isModelsRouteCandidate, resolveModelsRoute, resolveProtocolRoute, type SquirrelevantConfig } from "./config.js"
+import { isModelsRouteCandidate, resolveProtocolRoute, type SquirrelevantConfig } from "./config.js"
 import { controlCall } from "./controlled-call.js"
 import { CacheEpochs } from "./epoch.js"
 import { getLogger } from "./logging/logger.js"
-import { reportDebug, reportRefusal, reportWarning } from "./logging/output.js"
+import { reportRefusal, reportWarning } from "./logging/output.js"
 import { abortableNextHop } from "./abort-upstream.js"
-import { NextHopPool, writeAnswer } from "./next-hop.js"
+import { handleModelsRequest } from "./models-route.js"
+import {
+  GATEWAY_SHUTTING_DOWN_REASON,
+  isExpectedAbortError,
+  NextHopPool,
+  writeAnswer,
+} from "./next-hop.js"
 import { RecallStore } from "./recall-store.js"
 import { isSquirrelevantRuntimeEnabled } from "./runtime-toggle.js"
 import { handleSessionsRequest, SESSIONS_PATH } from "./session-api.js"
@@ -109,7 +115,7 @@ export class SquirrelevantServer {
 
   /** Stops the gateway and aborts open caller and upstream calls immediately. */
   async close(): Promise<void> {
-    this.shutdownController.abort(new Error("gateway shutting down"))
+    this.shutdownController.abort(new Error(GATEWAY_SHUTTING_DOWN_REASON))
     const server = this.server
     this.server = undefined
     server?.closeAllConnections()
@@ -144,7 +150,13 @@ export class SquirrelevantServer {
       return
     }
     if (request.method === "GET" && isModelsRouteCandidate(path)) {
-      await this.answerModels(path, query, request, response)
+      await handleModelsRequest(path, query, request, response, {
+        config: this.dependencies.config(),
+        shutdown: this.shutdownController.signal,
+        pool: this.nextHopPool,
+        fetchImpl: this.dependencies.fetchImpl,
+        answerJson,
+      })
       return
     }
     const config = this.dependencies.config()
@@ -208,6 +220,12 @@ export class SquirrelevantServer {
       },
     })
     if (!outcome.ok) {
+      if (isExpectedAbortError(outcome.cause)) {
+        call.set({ ...EMPTY_TOKEN_USAGE, status: null })
+        call.end("aborted", { message: outcome.cause.message })
+        if (!response.destroyed && !response.writableEnded) response.destroy()
+        return
+      }
       const message = nextHopRefusal(outcome.reason, hop)
       call.set({ ...EMPTY_TOKEN_USAGE, status: 502 })
       call.end("failed", { level: "ERROR", message, err: outcome.cause })
@@ -250,48 +268,6 @@ export class SquirrelevantServer {
       service: "squirrelevant",
       switched: this.effectiveSwitch(config),
       uptimeSeconds: this.uptimeSeconds,
-    })
-  }
-
-  /** Forwards read-only `GET` model-list probes transparently without emitting model-call telemetry. */
-  private async answerModels(
-    path: string,
-    query: string,
-    request: IncomingMessage,
-    response: ServerResponse,
-  ): Promise<void> {
-    const config = this.dependencies.config()
-    const route = resolveModelsRoute(path, config)
-    if (!route) {
-      const message = routeRefusal(path)
-      reportDebug(message, "squirrelevant.models.not_found", { path })
-      answerJson(response, 404, { error: { kind: "not_found", message } })
-      return
-    }
-    const outcome = await abortableNextHop({
-      response,
-      shutdown: this.shutdownController.signal,
-      pool: this.nextHopPool,
-      fetchImpl: this.dependencies.fetchImpl,
-      timeoutSeconds: config.timeoutSeconds,
-      call: {
-        method: "GET",
-        baseUrl: route.nextHop,
-        path: `${route.upstreamPath}${query}`,
-        headers: request.headers,
-      },
-    })
-    if (!outcome.ok) {
-      const message = nextHopRefusal(outcome.reason, route.nextHop)
-      reportWarning(message, "squirrelevant.models.failed", outcome.cause, { path, next_hop: route.nextHop })
-      answerJson(response, 502, { error: { kind: "next_hop_unreachable", message } })
-      return
-    }
-    await writeAnswer(response, outcome.response, outcome.release, path)
-    reportDebug("the next hop answered the model-list call", "squirrelevant.models.answered", {
-      path,
-      next_hop: route.nextHop,
-      status: outcome.response.status,
     })
   }
 

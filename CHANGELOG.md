@@ -2,6 +2,20 @@
 
 All notable changes to `@cmoniq/cmoniq-squirrelevant` are documented in this file.
 
+## 0.7.2 - 2026-12-30
+
+### Changed
+
+- Require `@cmoniq/cmoniq-rizzler` `^0.8.0`.
+
+### Fixed
+
+- Downgrade expected caller-disconnect and shutdown aborts from `WARN` to `INFO`.
+
+### Documentation
+
+- Document `stream_aborted` and `models.aborted` events in the reference documentation.
+
 ## 0.7.1 - 2026-12-29
 
 ### Changed
