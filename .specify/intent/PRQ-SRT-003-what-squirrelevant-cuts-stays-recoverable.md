@@ -3,7 +3,7 @@ title: "PRQ-SRT-003 — What squirrelevant cuts from the context stays recoverab
 sidebar_position: 3
 description: "Nothing that squirrelevant cuts is lost."
 draft_state: reviewed
-reviewed_by: Simon
+reviewed_by: The developer
 reviewed: 2026-12-07
 ---
 

@@ -63,6 +63,7 @@ export async function startUnreachableProxy(options: ProxyStartOptions): Promise
   const cli = fileURLToPath(new URL("./cli.js", import.meta.url))
   const [command, ...args] = supervisor ?? [process.execPath, cli, "serve", "--config", path]
   // The proxy outlives the hook and the session; tmpdir() keeps it from holding a project folder.
+  // connection: outside — the gateway of squirrelevant itself, or the service manager that owns it
   const child = options.spawnImpl(command as string, args, {
     cwd: tmpdir(),
     detached: true,
@@ -84,6 +85,7 @@ export async function startUnreachableProxy(options: ProxyStartOptions): Promise
 /** Whether the proxy answers its health route. */
 async function proxyAnswers(url: string, fetchImpl: typeof fetch): Promise<boolean> {
   try {
+    // connection: outside — the gateway of squirrelevant itself
     const response = await fetchImpl(`${url}${HEALTH_PATH}`, {
       signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
     })

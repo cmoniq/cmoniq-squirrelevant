@@ -57,7 +57,7 @@ function runCli(args: readonly string[], machine: Machine): Promise<{ code: numb
   })
 }
 
-test("squirrelevant update refuses before init and refreshes routing while keeping user config after init", async () => {
+test("WF-SRT-02: squirrelevant update refuses before init and refreshes routing while keeping user config after init", async () => {
   const machine = makeMachine()
   try {
     const beforeInit = await runCli(["update", "--json"], machine)

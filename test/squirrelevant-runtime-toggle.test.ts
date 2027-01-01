@@ -154,7 +154,7 @@ test("CMONIQ_DISABLED=1 forces transparent passthrough in squirrelevant serve CL
   }
 })
 
-test("local config.switch=false stays off even when cmoniq-tools.json is enabled, and malformed registry fails open to config.switch", async () => {
+test("WF-SRT-02: local config.switch=false stays off even when cmoniq-tools.json is enabled, and malformed registry fails open to config.switch", async () => {
   const scratch = makeScratch()
   const hop = await startFakeNextHop(() => ({
     body: JSON.stringify({ ok: true }),

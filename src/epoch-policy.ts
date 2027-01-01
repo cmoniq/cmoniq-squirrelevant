@@ -6,6 +6,7 @@
 
 import type { CacheKnobs } from "./cache-config.js"
 import type { PressureThresholds } from "./pressure-config.js"
+import type { SessionUsageSummary } from "./session-usage.js"
 
 /** Why the holds of a session were flushed. */
 export type FlushReason = "idle" | "break_even" | "max_deferred_bytes" | "max_hold_calls" | "deep_clean"
@@ -44,7 +45,7 @@ export interface CompactionAdvisory {
   readonly ceilingTokens: number | null
 }
 
-/** Read-only view of one tracked session exposed by `GET /sessions/<id>` (SRQ-SRT-019, SRQ-SRT-021). */
+/** Read-only view of one tracked session exposed by `GET /sessions/<id>` (SRQ-SRT-019, SRQ-SRT-021, SRQ-SRT-023). */
 export interface SessionEpochSnapshot {
   readonly session: string
   readonly lastPromptTokens: number | null
@@ -53,6 +54,7 @@ export interface SessionEpochSnapshot {
   readonly deepCleanApplied: boolean
   readonly compaction: CompactionAdvisory
   readonly recalls: readonly SessionRecallRecord[]
+  readonly usage: SessionUsageSummary
 }
 
 /** A cut that a session holds: eligible, but not applied while the cache is warm. */

@@ -5,6 +5,7 @@
  * cause with the values that caused it, the nearest match when the gateway knows one, and
  * the way out as a command that works as it is printed.
  */
+import { findNearestMatches } from "./nearest-match.js"
 
 /**
  * A value of the caller, as a message shows it.
@@ -48,6 +49,21 @@ export function missingRecallIdRefusal(): string {
   ].join("\n")
 }
 
+/**
+ * How many ids a refusal names.
+ *
+ * The store of a busy machine holds thousands of ids, and the reader of the refusal is mostly
+ * an agent: the whole list would fill the context that the gateway keeps small.
+ */
+const NAMED_IDS_LIMIT = 3
+
+/** The line that names the ids of the store nearest to the id that was asked for. */
+function nearestIdsLine(id: string, knownIds: readonly string[]): string {
+  if (knownIds.length === 0) return "The store holds nothing yet: no cut was kept under any id."
+  const nearest = findNearestMatches(id, knownIds, NAMED_IDS_LIMIT)
+  return `The store holds ${knownIds.length} id(s). The nearest: ${nearest.join(", ")}`
+}
+
 /** The refusal of a recall whose id the store does not know. */
 export function unknownRecallIdRefusal(
   id: string,
@@ -58,11 +74,7 @@ export function unknownRecallIdRefusal(
     `REFUSED: the store of the gateway keeps nothing under the id ${asOneLine(id)}.`,
     `The store that was looked up: ${storePath}`,
   ]
-  if (knownIds.length > 0) {
-    lines.push(`The ids that the store holds: ${knownIds.join(", ")}`)
-  } else {
-    lines.push("The store holds nothing yet: no cut was kept under any id.")
-  }
+  lines.push(nearestIdsLine(id, knownIds))
   lines.push("The way out:", "  1. Recall one of the ids above: squirrelevant recall <id>")
   return lines.join("\n")
 }
@@ -175,11 +187,7 @@ export function unknownRecallRouteRefusal(
     `REFUSED: the store of the gateway keeps nothing under the id ${asOneLine(id)}.`,
     `The store that was looked up: ${storePath}`,
   ]
-  if (knownIds.length > 0) {
-    lines.push(`The ids that the store holds: ${knownIds.join(", ")}`)
-  } else {
-    lines.push("The store holds nothing yet: no cut was kept under any id.")
-  }
+  lines.push(nearestIdsLine(id, knownIds))
   lines.push("The way out:", "  1. Recall one of the ids above: curl http://127.0.0.1:<port>/recall/<id>")
   return lines.join("\n")
 }

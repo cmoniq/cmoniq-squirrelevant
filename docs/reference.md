@@ -26,7 +26,7 @@ The gateway binds exclusively to loopback (`127.0.0.1`). Requests exceeding **16
 | `POST /v1/messages` | Forwards Anthropic Messages API calls to the configured next hop after context control |
 | `POST /<upstream>/v1/chat/completions`, `POST /<upstream>/v1/messages` | Forwards calls to the named entry in `upstreams[<upstream>]` after context control |
 | `GET /recall/<id>` | Returns the original text stored under `<id>` from the local recall store |
-| `GET /sessions/<id>` | Returns live prompt tokens, held cuts, compaction advisory state, and TTL-verified `activeRecallIds` for `<id>` |
+| `GET /sessions/<id>` | Returns live prompt tokens, held cuts, compaction advisory state, TTL-verified `activeRecallIds`, and lifetime per-`(nextHop, model)` token `usage` totals for `<id>` (`SRQ-SRT-023`) |
 | `POST /sessions/<id>/reset` | Clears in-memory epoch, recall, and advisory state for `<id>` after IDE compaction |
 | `POST /sessions/<id>/ack-advisory` | Marks the current epoch's compaction advisory acknowledged so IDE hooks fire at most once per epoch |
 | `GET /health` | Returns `200` JSON liveness status (`{ ok, status, service, switched, uptimeSeconds }`) without logging a model-call outcome |
@@ -76,7 +76,7 @@ squirrelevant version                                                  print ver
 | `gateway` | Something answers on the loopback address of the gateway | `squirrelevant serve --config <path>` |
 | `self loop` | No upstream of the configuration is the loopback address of the gateway | `squirrelevant init --yes --force` (`squirrelevant init --yes --config <path>` when the configuration is not valid) |
 | `recall store` | The store of the recall can be written | `mkdir -p <path>` |
-| `ide routing` | Every consumer of the machine carries the address of the gateway | `squirrelevant init --yes --force` |
+| `ide routing` | Every consumer of the machine carries the address of the gateway, written out or through `{env:NAME}` | `squirrelevant update` |
 | `tools registry` | The registry of the Cmoniq tools holds the entry of the gateway | `squirrelevant init --yes` |
 | `ide hooks` | `tools.squirrelevant.ideHooks` is registered and the shared `ide-adapter` plugin slot is installed | `squirrelevant update` |
 | `skills` | The installed squirrelevant skills are up to date with the bundled ones | `squirrelevant update` |
@@ -118,6 +118,7 @@ The `telemetry` field carries the state of the optional anonymous telemetry, rea
 | `timeoutSeconds` | Timeout for upstream requests in seconds | Required |
 | `keepKinds` | Section kinds preserved in place when an enclosing area is cut | `[]` |
 | `retentionSeconds` | Retention duration for stored recall entries in seconds | `2592000` (30 days) |
+| `quotapusUrl` | Optional `quotapus` base URL for best-effort anonymized `POST /v1/usage/sessions` token reporting (`""` disables; omitted auto-discovers only if `tools.quotapus` is registered and enabled) | Unset (auto-discover if registered; zero calls when absent) |
 | `storePath` | Directory for locally archived pruned blocks (expands a leading `~`) | `~/.local/state/squirrelevant/recall` |
 | `cache` | Prefix-cache scheduling policy and per-route overrides (`cache.routes`, including optional `pressure`) | See below |
 | `standalone` | Protocol-level pruning rules requiring no prompt markers | See below |

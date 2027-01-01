@@ -5,6 +5,8 @@
  * the error output. With `--json` the result is a JSON document, so that an agent reads the
  * machine-readable answer and the human-readable notes stay on the side.
  */
+import { measureEditDistance } from "../nearest-match.js"
+import { formatDoctorConnectionLines } from "@cmoniq/cmoniq-map"
 import { printResult, reportRefusal } from "../logging/output.js"
 import type { IdeSelection } from "./consumers.js"
 import { runDoctor } from "./doctor.js"
@@ -128,7 +130,7 @@ export async function runDoctorCommand(args: readonly string[], configPath: stri
   const flags = read.flags
   const result = await runDoctor({ configPath })
   printDocument(
-    { command: "doctor", ok: result.ok, configPath: result.configPath, telemetry: result.telemetry, checks: result.checks },
+    { command: "doctor", ok: result.ok, configPath: result.configPath, telemetry: result.telemetry, checks: result.checks, connections: result.connections },
     doctorLines(result),
     flags.json,
   )
@@ -262,10 +264,13 @@ function uninstallLines(result: UninstallResult): string[] {
 
 /** The lines of the report of the state of the gateway. */
 function doctorLines(result: Awaited<ReturnType<typeof runDoctor>>): string[] {
-  return result.checks.map((check) => {
-    const way = check.remediation === undefined ? "" : ` (${check.remediation})`
-    return `${check.ok ? "ok  " : "FAIL"} ${check.name}: ${check.detail}${way}`
-  })
+  return [
+    ...result.checks.map((check) => {
+      const way = check.remediation === undefined ? "" : ` (${check.remediation})`
+      return `${check.ok ? "ok  " : "FAIL"} ${check.name}: ${check.detail}${way}`
+    }),
+    ...formatDoctorConnectionLines(result.connections).map((line) => `map  ${line}`),
+  ]
 }
 
 /**
@@ -366,25 +371,11 @@ function nearestFlag(input: string, candidates: readonly string[]): string | und
   let best: string | undefined
   let bestDist = 4
   for (const candidate of candidates) {
-    const dist = editDistance(input, candidate)
+    const dist = measureEditDistance(input, candidate)
     if (dist < bestDist) {
       bestDist = dist
       best = candidate
     }
   }
   return best
-}
-
-function editDistance(a: string, b: string): number {
-  const dp: number[] = Array.from({ length: b.length + 1 }, (_, j) => j)
-  for (let i = 1; i <= a.length; i += 1) {
-    let prev = dp[0]!
-    dp[0] = i
-    for (let j = 1; j <= b.length; j += 1) {
-      const temp = dp[j]!
-      dp[j] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[j]!, dp[j - 1]!)
-      prev = temp
-    }
-  }
-  return dp[b.length]!
 }

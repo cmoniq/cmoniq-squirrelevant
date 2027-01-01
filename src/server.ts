@@ -19,6 +19,11 @@ import { RecallStore } from "./recall-store.js"
 import { isSquirrelevantRuntimeEnabled } from "./runtime-toggle.js"
 import { handleSessionsRequest, SESSIONS_PATH } from "./session-api.js"
 import { callerSessionScopeOf, fallbackSessionKey, headerSessionOf } from "./session-key.js"
+import {
+  extractRequestModel,
+  hasObservedTokens,
+  maybeReportSessionUsage,
+} from "./session-usage.js"
 import { UPSTREAM_BAD_REQUEST_STATUS } from "./upstream-error.js"
 import { EMPTY_TOKEN_USAGE } from "./usage-tap.js"
 import {
@@ -179,9 +184,10 @@ export class SquirrelevantServer {
     }
 
     const headerSession = headerSessionOf(request.headers)
-    const parsedBody = headerSession === null ? parseJsonBuffer(body.value) : undefined
+    const parsedBody = parseJsonBuffer(body.value)
     const session = headerSession ?? (parsedBody !== undefined ? fallbackSessionKey(parsedBody, request.headers) : null)
     const callerScope = headerSession ?? (parsedBody !== undefined ? callerSessionScopeOf(request.headers, parsedBody) : null)
+    const requestModel = extractRequestModel(parsedBody)
     if (session && callerScope) this.epochs.recordCallerScope(session, callerScope, body.value.length)
     const knobs = resolveCacheKnobs(config.cache, path, route.protocolPath)
     const controlled = switched
@@ -249,6 +255,17 @@ export class SquirrelevantServer {
     }
     const promptTokens = (usage.tokens_in ?? 0) + (usage.cache_read_tokens ?? 0) + (usage.cache_write_tokens ?? 0)
     if (session && promptTokens > 0) this.epochs.recordUsage(session, promptTokens, controlled.pressure)
+    if (session && hasObservedTokens(usage)) {
+      const bucket = this.epochs.recordTokenUsage(session, { nextHop: hop, model: requestModel, usage })
+      maybeReportSessionUsage({
+        sessionId: callerScope ?? session,
+        nextHop: hop,
+        bucket,
+        configQuotapusUrl: config.quotapusUrl,
+        env: this.dependencies.env,
+        fetchImpl: this.dependencies.fetchImpl,
+      })
+    }
     call.set({ ...usage, status: outcome.response.status })
     call.end("answered", { message: "the next hop answered the call" })
   }

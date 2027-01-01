@@ -59,6 +59,8 @@ export interface SquirrelevantConfig {
   standalone: StandaloneConfig
   /** Compaction recall preservation settings for `/sessions/<id>` and IDE hooks (SRQ-SRT-019, SRQ-SRT-020). */
   compaction: CompactionConfig
+  /** Optional `quotapus` base URL for best-effort anonymized session token reporting (`""` disables; SRQ-SRT-023). */
+  quotapusUrl?: string
 }
 
 /** The outcome of reading a configuration: the configuration, or the reason it is refused. */
@@ -128,6 +130,8 @@ export function parseConfig(text: string): ConfigResult {
   if (!standalone.ok) return standalone
   const compaction = readCompactionConfig(raw["compaction"])
   if (!compaction.ok) return compaction
+  const quotapusUrl = readQuotapusUrl(raw)
+  if (!quotapusUrl.ok) return quotapusUrl
 
   return {
     ok: true,
@@ -143,6 +147,7 @@ export function parseConfig(text: string): ConfigResult {
       cache: cache.value,
       standalone: standalone.value,
       compaction: compaction.value,
+      ...(quotapusUrl.value !== undefined ? { quotapusUrl: quotapusUrl.value } : {}),
     },
   }
 }
@@ -318,6 +323,23 @@ function readUpstreams(
     upstreams[name] = hop.replace(/\/+$/, "")
   }
   return { ok: true, value: upstreams }
+}
+
+/** Reads optional `quotapusUrl` reporting endpoint (`""` explicitly disables; SRQ-SRT-023). */
+function readQuotapusUrl(
+  raw: Record<string, unknown>,
+): { ok: true; value: string | undefined } | { ok: false; reason: string } {
+  const value = raw["quotapusUrl"]
+  if (value === undefined) return { ok: true, value: undefined }
+  if (typeof value !== "string") {
+    return { ok: false, reason: `the field quotapusUrl must be an http(s) address or empty string, and the value was: ${showValue(value)}` }
+  }
+  const trimmed = value.trim()
+  if (trimmed.length === 0) return { ok: true, value: "" }
+  if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+    return { ok: false, reason: `the field quotapusUrl must be an http or an https address, and the value was: ${showValue(value)}` }
+  }
+  return { ok: true, value: trimmed.replace(/\/+$/, "") }
 }
 
 /** The message of a failure, as a short line. */

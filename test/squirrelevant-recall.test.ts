@@ -92,7 +92,7 @@ test("TST-SRT-005: a cut section is given back by its id, whole", () => {
   if (store.get(LATER_SECTION_ID)) throw new Error("the section that stays in place was kept as well")
 })
 
-test("TST-SRT-005: what was cut is gone when the configured time has passed", () => {
+test("TST-SRT-005, WF-SRT-01: what was cut is gone when the configured time has passed", () => {
   let clock = 1_700_000_000_000
   const store = new RecallStore(join(scratch, "retention"), 60, () => clock)
   store.put({ ids: ["cmon-old"], kind: "area", text: "the text of the cut" })
@@ -175,7 +175,7 @@ test("TST-SRT-005: a store that is not there yet is quiet, a store that cannot b
   if (!failed) throw new Error("the sweep of a store that cannot be read was quiet")
 })
 
-test("TST-SRT-005: the command line gives back what was cut under the id of the note", async () => {
+test("TST-SRT-005, WF-SRT-01: the command line gives back what was cut under the id of the note", async () => {
   const store = new RecallStore(scratchStorePath, 3600)
   store.put({ ids: ["cmon-cli-id"], kind: "area", text: "the text of the cut" })
   const configPath = writeConfigFile("recall-cli.json", buildConfig({ storePath: scratchStorePath }))

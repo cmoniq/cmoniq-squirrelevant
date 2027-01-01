@@ -7,6 +7,8 @@
 
 import type { CacheKnobs } from "./cache-config.js"
 import type { PressureThresholds } from "./pressure-config.js"
+import { recordModelTokenUsage, snapshotSessionUsage, type MutableSessionModelUsage, type SessionModelUsage } from "./session-usage.js"
+import type { TokenUsage } from "./usage-tap.js"
 import {
   advisoryOf,
   applyNoCutPressureCheck,
@@ -99,6 +101,7 @@ interface SessionState {
   readonly held: Map<string, HeldCut>
   readonly recalls: Map<string, SessionRecallRecord>
   readonly rejected: Set<string>
+  readonly usage: Map<string, MutableSessionModelUsage>
   callerScope?: string
   observedBytesIn?: number
   lastCallAt?: number
@@ -243,13 +246,19 @@ export class CacheEpochs implements EpochDecider {
   }
 
   /** Records total upstream prompt tokens observed on the latest response and updates pressure state. */
-  recordUsage(
-    sessionKey: string,
-    promptTokens: number,
-    pressure?: PressureThresholds,
-    now = Date.now(),
-  ): void {
+  recordUsage(sessionKey: string, promptTokens: number, pressure?: PressureThresholds, now = Date.now()): void {
     applyObservedUsage(this.stateOf(sessionKey, now), promptTokens, pressure)
+  }
+
+  /** Accumulates lifetime per-`(nextHop, model)` token usage for a session (SRQ-SRT-023). */
+  recordTokenUsage(
+    sessionKey: string,
+    input: { readonly nextHop: string; readonly model: string; readonly usage: TokenUsage },
+    now = Date.now(),
+  ): SessionModelUsage {
+    const state = this.stateOf(sessionKey, now)
+    state.lastCallAt = now
+    return recordModelTokenUsage(state.usage, { ...input, nowIso: new Date(now).toISOString() })
   }
 
   /** Tells whether a session should evaluate deep-clean rules (above threshold or already deep-cleaned in this epoch). */
@@ -262,11 +271,7 @@ export class CacheEpochs implements EpochDecider {
   }
 
   /** Evaluates Stage 3 compaction advisory when a call had zero eligible cuts under active pressure. */
-  recordNoCutPressureCheck(
-    sessionKey: string,
-    pressure: PressureThresholds | undefined,
-    now = Date.now(),
-  ): void {
+  recordNoCutPressureCheck(sessionKey: string, pressure: PressureThresholds | undefined, now = Date.now()): void {
     if (!pressure) return
     applyNoCutPressureCheck(this.stateOf(sessionKey, now), pressure)
   }
@@ -324,6 +329,7 @@ export class CacheEpochs implements EpochDecider {
       deepCleanApplied: state.deepCleanApplied,
       compaction: advisoryOf(state),
       recalls: [...state.recalls.values()],
+      usage: snapshotSessionUsage(state.usage),
     }
   }
 
@@ -355,6 +361,7 @@ export class CacheEpochs implements EpochDecider {
       held: new Map(),
       recalls: new Map(),
       rejected: new Set(),
+      usage: new Map(),
       holdCalls: 0,
       deepCleanApplied: false,
       deepCleanArmed: true,

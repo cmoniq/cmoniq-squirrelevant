@@ -1,7 +1,7 @@
 ---
 title: "VIS-SRT-001 — Lean, lossless model context"
 draft_state: reviewed
-reviewed_by: Simon
+reviewed_by: The developer
 reviewed: 2026-12-26
 ---
 

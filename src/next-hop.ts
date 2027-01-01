@@ -2,7 +2,7 @@ import type { ServerResponse } from "node:http"
 import { Readable, Transform } from "node:stream"
 import type { ReadableStream as NodeReadableStream } from "node:stream/web"
 import { Agent, fetch as undiciFetch } from "undici"
-import { outgoingHeaders } from "@cmoniq/cmoniq-logging"
+import { connectTo, outgoingHeaders } from "@cmoniq/cmoniq-logging"
 import { getLogger } from "./logging/logger.js"
 import { reportNote, reportWarning } from "./logging/output.js"
 
@@ -140,6 +140,7 @@ export async function callNextHop(call: NextHopCall): Promise<NextHopResult> {
       signal: controller.signal,
     }
     if (dispatcher) init.dispatcher = dispatcher
+    connectTo(call.baseUrl, "http", ["providers", "quotapus"])
     const response = await send(`${call.baseUrl}${call.path}`, init)
     return { ok: true, response, release }
   } catch (reason) {

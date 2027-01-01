@@ -3,7 +3,7 @@ title: "PRQ-SRT-001 — The context of every model call is always controlled - i
 sidebar_position: 1
 description: "Every model call on the developer's machine passes the control of squirrelevant."
 draft_state: reviewed
-reviewed_by: Simon
+reviewed_by: The developer
 reviewed: 2026-12-07
 ---
 
@@ -18,7 +18,7 @@ caller.
 
 ## Rationale
 
-Simon: *"why not full, independent context control?"*, and *"always means: for every agent and every other model
+the developer: *"why not full, independent context control?"*, and *"always means: for every agent and every other model
 call, and on every call as well"*. Each agent compacts by its own rules, and only when its context is almost
 full. A hook can add to the context, but it can't take anything out.
 
@@ -27,14 +27,14 @@ full. A hook can add to the context, but it can't take anything out.
 Every model call on the developer's machine: the sessions of the coding agents and the direct calls of the
 developer's tools.
 
-**In this version:** a gateway in front of the model providers and in front of quotapus (Simon: *"then
+**In this version:** a gateway in front of the model providers and in front of quotapus (the developer: *"then
 honestly, I want the gateway"*).
 
 **Not in scope:** other machines.
 
 ## Who decides
 
-The developer switches the control on and off, for all callers at once (Simon: *"ok, we can keep the switch"*).
+The developer switches the control on and off, for all callers at once (the developer: *"ok, we can keep the switch"*).
 No caller can switch it, and no caller can send a call around the control.
 
 ## Success evidence

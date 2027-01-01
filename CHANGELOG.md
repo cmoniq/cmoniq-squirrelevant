@@ -2,6 +2,21 @@
 
 All notable changes to `@cmoniq/cmoniq-squirrelevant` are documented in this file.
 
+## 0.8.0 - 2027-01-01
+
+### Added
+
+- Track lifetime per-session, per-`(nextHop, model)` token usage totals on `GET /sessions/<id>`, and best-effort report anonymized per-session token totals to `quotapus` (`POST /v1/usage/sessions`) when `quotapusUrl` is configured or discovered in the Cmoniq tools registry (zero network calls when absent; silent fail-open when unreachable).
+
+### Fixed
+
+- `squirrelevant recall` now suggests only the nearest matching recall IDs when an unknown ID is given.
+- `squirrelevant doctor` now resolves environment-configured proxy addresses properly.
+
+### Documentation
+
+- Documented session token usage reporting (`quotapusUrl`), doctor env address resolution, and user workflows (`WORKFLOWS.md`).
+
 ## 0.7.2 - 2026-12-30
 
 ### Changed

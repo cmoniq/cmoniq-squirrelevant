@@ -3,7 +3,7 @@ title: "UC-SRT-001 — Send every model call with only the context that is still
 sidebar_position: 1
 description: "Send every model call with only the context that is still relevant for future work"
 draft_state: reviewed
-reviewed_by: Simon
+reviewed_by: The developer
 reviewed: 2026-12-07
 ---
 

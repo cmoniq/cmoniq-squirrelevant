@@ -3,7 +3,7 @@ title: "Context specification — squirrelevant"
 sidebar_position: 2
 description: "The area rules and the section rules of squirrelevant."
 draft_state: reviewed
-reviewed_by: Simon
+reviewed_by: The developer
 reviewed: 2026-12-07
 ---
 

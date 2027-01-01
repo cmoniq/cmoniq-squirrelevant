@@ -79,3 +79,45 @@ test("TST-SRT-013/014/015: init, doctor, and uninstall handle OpenCode V2 provid
     machine.cleanup()
   }
 })
+
+/** The check of the routing that the doctor reports for an OpenCode provider with this address. */
+async function routingCheckOf(baseURL: string, endpoint: Record<string, string>) {
+  const machine = buildV2Machine()
+  try {
+    const init = await runCli(["init", "--yes", "--ide", "opencode", "--json"], machine.env)
+    assert.equal(init.code, 0, init.stderr)
+    const settings = JSON.parse(readFileSync(machine.opencode, "utf8")) as {
+      providers: { openrouter: { settings: { baseURL: string } } }
+    }
+    settings.providers.openrouter.settings.baseURL = baseURL
+    writeFileSync(machine.opencode, JSON.stringify(settings, undefined, 2), "utf8")
+    const doctor = await runCli(["doctor", "--json"], { ...machine.env, ...endpoint })
+    const document = JSON.parse(doctor.stdout) as {
+      checks: { name: string; ok: boolean; detail: string; remediation?: string }[]
+    }
+    const routing = document.checks.find((check) => check.name === "ide routing")
+    assert.ok(routing, "doctor should check ide routing")
+    return routing
+  } finally {
+    machine.cleanup()
+  }
+}
+
+test("TST-SRT-015, WF-SRT-02: doctor accepts an address that names the gateway through an environment variable", async () => {
+  const routing = await routingCheckOf("{env:GATEWAY_OF_THE_TEST}/openrouter/v1", {
+    GATEWAY_OF_THE_TEST: "http://127.0.0.1:8792",
+  })
+  assert.equal(routing.ok, true, routing.detail)
+})
+
+test("TST-SRT-015, WF-SRT-02: doctor fails an address that leads elsewhere, with a way out that keeps the configuration", async () => {
+  for (const [endpoint, shown] of [
+    [{ GATEWAY_OF_THE_TEST: "http://127.0.0.1:9999" }, /http:\/\/127\.0\.0\.1:9999\/openrouter\/v1/],
+    [{ GATEWAY_OF_THE_TEST: "" }, /\{env:GATEWAY_OF_THE_TEST\}/],
+  ] as const) {
+    const routing = await routingCheckOf("{env:GATEWAY_OF_THE_TEST}/openrouter/v1", endpoint)
+    assert.equal(routing.ok, false, routing.detail)
+    assert.match(routing.detail, shown)
+    assert.equal(routing.remediation, "squirrelevant update")
+  }
+})

@@ -3,7 +3,7 @@ title: "UC-SRT-002 — Control the context of every model call on my machine, wi
 sidebar_position: 2
 description: "Control the context of every model call on my machine, with one switch for all of them"
 draft_state: reviewed
-reviewed_by: Simon
+reviewed_by: The developer
 reviewed: 2026-12-07
 ---
 

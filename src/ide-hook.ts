@@ -162,6 +162,7 @@ async function fetchSessionStatus(
   const timeoutMs = options.timeoutMs ?? DEFAULT_HOOK_TIMEOUT_MS
   const url = `${resolveGatewayUrl(options)}${SESSIONS_PATH}/${encodeURIComponent(sessionId)}`
   try {
+    // connection: outside — the gateway of squirrelevant itself
     const response = await fetchFn(url, {
       method: "GET",
       signal: AbortSignal.timeout(timeoutMs),
@@ -186,6 +187,7 @@ async function postSessionAction(
   const timeoutMs = options.timeoutMs ?? DEFAULT_HOOK_TIMEOUT_MS
   const url = `${resolveGatewayUrl(options)}${SESSIONS_PATH}/${encodeURIComponent(sessionId)}/${action}`
   try {
+    // connection: outside — the gateway of squirrelevant itself
     await fetchFn(url, {
       method: "POST",
       signal: AbortSignal.timeout(timeoutMs),

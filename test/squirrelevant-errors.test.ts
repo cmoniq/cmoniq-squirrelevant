@@ -8,6 +8,7 @@
  */
 import test from "node:test"
 import assert from "node:assert/strict"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { buildConfig, runCli, scratch, writeConfigFile } from "./helpers.js"
 
@@ -67,7 +68,7 @@ test("a recall without an id is refused with the way out", async () => {
   assert.match(answer.stderr, /squirrelevant recall <id>/)
 })
 
-test("a recall of an id the store does not know is refused with the ids it holds", async () => {
+test("a recall of an id is refused when the store holds nothing", async () => {
   const path = writeConfigFile("recall-unknown-id.json", buildConfig())
   const answer = await runCli(["recall", "the-id-of-nothing", "--config", path])
   assert.equal(answer.code, 1)
@@ -76,4 +77,21 @@ test("a recall of an id the store does not know is refused with the ids it holds
   assert.match(answer.stderr, /The store that was looked up:/)
   assert.match(answer.stderr, /The store holds nothing yet/)
   assert.match(answer.stderr, /The way out:/)
+})
+
+test("WF-SRT-01: a mistyped recall id is refused with the nearest ids and the total, not with the whole store", async () => {
+  const storePath = join(scratch, "recall-of-many-ids")
+  mkdirSync(storePath, { recursive: true })
+  const storedIds = Array.from({ length: 500 }, (_, i) => `tool-result:call_${String(i).padStart(4, "0")}_stored`)
+  for (const id of storedIds) writeFileSync(join(storePath, `${encodeURIComponent(id)}.json`), "{}")
+  const path = writeConfigFile("recall-mistyped-id.json", { ...buildConfig(), storePath })
+
+  const answer = await runCli(["recall", "tool-result:call_0042_stord", "--config", path])
+
+  assert.equal(answer.code, 1)
+  assert.equal(answer.stdout, "")
+  assert.match(answer.stderr, /tool-result:call_0042_stored/, "the nearest id is named")
+  assert.match(answer.stderr, /\b500\b/, "the number of the stored ids is named")
+  const named = storedIds.filter((id) => answer.stderr.includes(id))
+  assert.ok(named.length <= 3, `the refusal names ${named.length} of 500 ids`)
 })

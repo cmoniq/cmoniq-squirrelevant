@@ -140,4 +140,19 @@ export {
 export type { SquirrelevantToolOptions } from "./ide-hook.js"
 export { EMPTY_TOKEN_USAGE, createUsageTap, extractUsageFromPayload } from "./usage-tap.js"
 export type { TokenUsage, UsageTap } from "./usage-tap.js"
+export {
+  DEFAULT_USAGE_REPORT_TIMEOUT_MS,
+  EMPTY_SESSION_USAGE,
+  extractRequestModel,
+  hasObservedTokens,
+  inferProviderLabel,
+  reportSessionUsageToQuotapus,
+  resolveQuotapusUsageTarget,
+} from "./session-usage.js"
+export type {
+  QuotapusUsageTarget,
+  SessionModelUsage,
+  SessionUsageReportPayload,
+  SessionUsageSummary,
+} from "./session-usage.js"
 export { VERSION } from "./version.js"

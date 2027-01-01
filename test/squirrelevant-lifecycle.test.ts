@@ -132,7 +132,7 @@ function valueAt(document: unknown, path: readonly (string | number)[]): unknown
   return current
 }
 
-test("TST-SRT-013: the installation chains the upstream that was there before and changes nothing else", async () => {
+test("TST-SRT-013, WF-SRT-02: the installation chains the upstream that was there before and changes nothing else", async () => {
   const machine = buildMachine()
   const answer = await runCli(["init", "--yes"], environmentOf(machine))
   if (answer.code !== 0) {
@@ -221,7 +221,7 @@ test("TST-SRT-013: a second installation chains the upstream of the first run an
   }
 })
 
-test("TST-SRT-014: the removal puts the settings of the consumers back as they were", async () => {
+test("TST-SRT-014, WF-SRT-02: the removal puts the settings of the consumers back as they were", async () => {
   const machine = buildMachine()
   const installed = await runCli(["init", "--yes"], environmentOf(machine))
   if (installed.code !== 0) {
@@ -302,7 +302,7 @@ function freeLoopbackPort(): Promise<number> {
   })
 }
 
-test("TST-SRT-015: the report of the doctor is a JSON document that names every check", async () => {
+test("TST-SRT-015, WF-SRT-02: the report of the doctor is a JSON document that names every check", async () => {
   const machine = buildMachine()
   const port = await freeLoopbackPort()
   const installed = await runCli(["init", "--yes", "--port", String(port)], environmentOf(machine))
@@ -447,7 +447,7 @@ test("TST-SRT-015: every command of the lifecycle refuses a flag that it does no
   }
 })
 
-test("TST-SRT-013: the installation without --yes changes nothing and names the command that does it", async () => {
+test("TST-SRT-013, WF-SRT-02: the installation without --yes changes nothing and names the command that does it", async () => {
   const machine = buildMachine()
   const answer = await runCli(["init"], environmentOf(machine))
   if (answer.code !== 1) {

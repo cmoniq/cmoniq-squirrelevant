@@ -11,12 +11,13 @@ import { join } from "node:path"
 import { loadConfig } from "../config.js"
 import { storePath } from "../paths.js"
 import { detectRoutes } from "./consumers.js"
-import { isOwnLoopback, loopbackOrigin } from "./upstream-chain.js"
+import { isOwnLoopback, loopbackOrigin, resolveEnvPlaceholders } from "./upstream-chain.js"
 import { TOOL_NAME, readServiceOwner, readToolEntry } from "./tools-registry.js"
 import { checkSquirrelevantIdeHooks } from "./ide-hooks.js"
 import { checkSquirrelevantSkills } from "./skills.js"
 import { readSquirrelevantTelemetryStatus } from "./telemetry.js"
-import { supervisorCommand, type TelemetryDoctorStatus } from "@cmoniq/cmoniq-config"
+import { readConnectionData, readMapExtension, supervisorCommand, type TelemetryDoctorStatus } from "@cmoniq/cmoniq-config"
+import { inspectDoctorConnections, type DoctorConnectionsReport } from "@cmoniq/cmoniq-map"
 
 /** The port of the gateway, when the configuration of the machine names none. */
 const FALLBACK_PORT = 8792
@@ -49,6 +50,8 @@ export interface DoctorResult {
   readonly telemetry: TelemetryDoctorStatus
   /** The checks of the report. */
   readonly checks: readonly DoctorCheck[]
+  /** Map connection check results owned by squirrelevant doctor (SRQ-HRN-147). */
+  readonly connections: DoctorConnectionsReport
 }
 
 /** Reports the state of the gateway on a machine. */
@@ -70,6 +73,11 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorResult> {
     ok: checks.every((check) => check.ok),
     telemetry: readSquirrelevantTelemetryStatus(),
     checks,
+    connections: inspectDoctorConnections(
+      TOOL_NAME,
+      () => readConnectionData(process.env),
+      () => readMapExtension(process.env),
+    ),
   }
 }
 
@@ -116,6 +124,7 @@ async function checkGateway(port: number, configPath: string): Promise<DoctorChe
 /** Tells whether something answers on the loopback address of the gateway. */
 function answersOnLoopback(port: number): Promise<boolean> {
   return new Promise((resolve) => {
+    // connection: outside — the gateway of squirrelevant itself
     const socket = connect({ host: "127.0.0.1", port })
     const finish = (answering: boolean): void => {
       socket.destroy()
@@ -199,9 +208,10 @@ function checkIdeRouting(port: number): DoctorCheck {
   const routed: string[] = []
   const unrouted: string[] = []
   for (const route of routes) {
-    const address = route.baseUrl ?? ""
-    if (address.startsWith(origin)) routed.push(route.consumer)
-    else unrouted.push(`${route.consumer} (${address === "" ? "no address" : address})`)
+    const written = route.baseUrl ?? ""
+    const address = resolveEnvPlaceholders(written, process.env)
+    if (isOwnLoopback(address, port)) routed.push(route.consumer)
+    else unrouted.push(`${route.consumer} (${describeAddress(written, address)})`)
   }
   if (unrouted.length === 0) {
     return {
@@ -214,8 +224,14 @@ function checkIdeRouting(port: number): DoctorCheck {
     name: "ide routing",
     ok: false,
     detail: `the consumer ${unrouted.join(", ")} does not carry the address of the gateway ${origin}`,
-    remediation: "squirrelevant init --yes --force",
+    remediation: "squirrelevant update",
   }
+}
+
+/** The address as the file of the consumer names it, with what it stands for when that differs. */
+function describeAddress(written: string, address: string): string {
+  if (written === "") return "no address"
+  return written === address ? written : `${written}, which stands for "${address}"`
 }
 
 /** The check of the registry of the tools of the machine. */

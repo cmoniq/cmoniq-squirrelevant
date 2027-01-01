@@ -10,6 +10,7 @@ import type { SquirrelevantConfig } from "./config.js"
 import type { CacheEpochs, CompactionAdvisory, SessionRecallRecord } from "./epoch.js"
 import { reportDebug, reportNote, reportWarning } from "./logging/output.js"
 import { RecallStore } from "./recall-store.js"
+import type { SessionUsageSummary } from "./session-usage.js"
 
 /** Base route prefix for loopback session status and reset endpoints. */
 export const SESSIONS_PATH = "/sessions"
@@ -40,6 +41,8 @@ export interface SessionStatusPayload {
   readonly compaction: CompactionAdvisory
   /** Newest non-expired recall pointers for this session, capped by `compaction.maxPreservedRecallIds`. */
   readonly activeRecallIds: readonly ActiveRecallPointer[]
+  /** Lifetime observed token usage accumulated per `(nextHop, model)` across this session (SRQ-SRT-023). */
+  readonly usage: SessionUsageSummary
 }
 
 /** Dependencies required to serve `/sessions/...` requests. */
@@ -120,6 +123,7 @@ function handleSessionStatus(
     deepCleanApplied: snapshot.deepCleanApplied,
     compaction: snapshot.compaction,
     activeRecallIds,
+    usage: snapshot.usage,
   }
   writeJson(response, 200, payload)
 }
